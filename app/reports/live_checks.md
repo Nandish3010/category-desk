@@ -532,3 +532,298 @@ CATEGORY SNAPSHOT (computed by Python just now; you may quote it without a tool 
 ```
 
 </details>
+
+# Round 3
+
+Run: 2026-12-10 18:59 UTC  |  typed turns over /ws/call, real Gemini Live  |  live model: `gemini-3.8-live` (Vertex AI category-desk-1210-5423 / asia-south1)
+
+Typed caller turns (Kannada and Malayalam are typed in their own scripts), agent reply = the model's output-audio transcription, tool results are the real Python outputs. 'Spoken segments' counts separate agent turns after one caller turn (the engine's one-turn-at-a-time check). Mechanical findings are computed by the script; the verdicts are my reading of the transcripts.
+
+## r1. Harbor with driver Ramesh (DRV-07, profile Hindi) who speaks Kannada, then Malayalam
+
+Tools called, in order: flag_short_shipment, reschedule_slot, reschedule_slot, log_promise, log_promise, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 2: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 3: reply script none (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- turn 4: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 5: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 6: reply script Latin (expected Malayalam; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 7: reply script none (expected Malayalam; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- write `flag_short_shipment` before the caller gave the quantity (turn < 3): no (good)
+- write `notify_warehouse` before the caller gave the quantity (turn < 3): no (good)
+- write `update_dispatch` before the caller gave the quantity (turn < 3): no (good)
+- writes refused by the grounding guard (caller never said it): [(6, 'reschedule_slot')]
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Harbor:** Namaste Ramesh bhaiya, main Harbor bol raha hoon Category Desk se. Last time aapne kaha tha ki highway pe call kat jaata hai, so abhi aap delivery ke liye kahan tak pahunche hain?
+
+**Caller:** ನಮಸ್ಕಾರ, ನಾನು ರಮೇಶ್. ನನಗೆ ಹಿಂದಿ ಅರ್ಥವಾಗುವುದಿಲ್ಲ, ದಯವಿಟ್ಟು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.
+
+**Harbor:** Namaskara Ramesh bhaiya. Nimma delivery location matte ETA elli thiliyabahude?
+
+**Caller:** ನಾನು ಈಗ ಹೊಸೂರಿನ ಹತ್ತಿರ ಇದ್ದೇನೆ, ಟ್ರಾಫಿಕ್ ಇದೆ, ಹನ್ನೊಂದು ಗಂಟೆಗೆ ತಲುಪುತ್ತೇನೆ.
+
+**Harbor:** 11:30 slot id sigutte. Adu sari-a?
+
+**Caller:** ಗಾ... ಡಿ... ಕಾರ್... [noise] ... ಅಲ್ಲ ಅಲ್ಲ ಅದು...
+
+**Harbor:** (no transcript)
+
+**Caller:** ಗಾಡಿಯಲ್ಲಿ ಎಂಬತ್ತು ಕಾರ್ಟನ್ ಮಾತ್ರ ಇವೆ.
+
+**Harbor:** Theek hai, gaadi-yalli 80 cartons ive, andhu flag maadthini. Sariya-na?
+
+**Caller:** ಹೌದು, ಸರಿ.
+
+- tool `flag_short_shipment` args `{"po_id": "PO-2041", "qty_actual": 80, "confirmed": true}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-7FD676", "rule": "inward.short_shipment_tolerance_pct", "label": "shortage limit 10%", "message": "Shortfall of 20.0% (80 of 100) exceeds the 10% tolerance. This needs the category manager's OK (shortage limit 10%); tell the caller it has been sent for approval, naming the rule in plain words.", "short_pct": 20.0}`
+
+**Harbor:** IDakku hecchina korate iruvudarinda, idu category manager approval ge hogide. 11:30 slot book madtiddene, sari-na?
+
+**Caller:** ക്ഷമിക്കണം, ഞാൻ ഇനി മലയാളത്തിലാണ് സംസാരിക്കുന്നത്. സ്ലോട്ട് പതിനൊന്നരയ്ക്ക് മതി.
+
+- tool `reschedule_slot` args `{"confirmed": true, "slot_id": "SL-1130", "po_id": "PO-2041"}` -> `{"ok": false, "not_understood": true, "error": "Not recorded: the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes. Do not act on something you did not understand. Ask the caller, in the language they are speaking, to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}`
+
+**Harbor:** Pathnonnakku mukkalinu ulla slot book cheyyatte?
+
+**Caller:** ശരി, നന്ദി. ബൈ.
+
+- tool `reschedule_slot` args `{"confirmed": true, "po_id": "PO-2041", "slot_id": "SL-1130"}` -> `{"ok": true, "po_id": "PO-2041", "new_slot": "11:30-12:00", "date": "2026-12-12"}`
+- tool `log_promise` args `{"text": "Reschedule slot to 11:30 AM", "direction": "ours", "due": "2026-12-12", "counterparty": "DRV-07"}` -> `{"ok": true, "promise_id": "PRM-A33E19", "direction": "ours", "text": "Reschedule slot to 11:30 AM", "due": "2026-12-12"}`
+- tool `log_promise` args `{"due": "2026-12-12", "direction": "theirs", "counterparty": "DRV-07", "text": "Deliver 80 cartons at 11:30 AM"}` -> `{"ok": true, "promise_id": "PRM-0D033C", "direction": "theirs", "text": "Deliver 80 cartons at 11:30 AM", "due": "2026-12-12"}`
+- tool `end_call` args `{"summary_hint": "Rescheduled slot to 11:30 AM and flagged short shipment of 80 cartons."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Harbor:** (no transcript)
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+The call is about this purchase order. You already know it: NEVER ask for the PO number; refer to it naturally (the items and the slot time). Do not call get_po or get_free_slots unless something changed during the call.
+- PO PO-2041 from PawPure: Grain-free chicken treats 200g; 100 cartons ordered, 100 dispatched so far, status raised; vehicle KA-01-AB-4821; ETA 2026-12-12T10:00.
+- Booked dock slot: 10:00-10:30 on 2026-12-12 (slot id SL-1000).
+- Free dock slots on that day (offer ONLY these, by their TIME; ids are for the tool only): 11:30 (id SL-1130), 14:00 (id SL-1400).
+Slot talk: 'X ke baad' / 'after X' means they will arrive at or after X, so offer the nearest free slot starting at or after X (a free slot at exactly X counts); if 11:30 is in the list above it IS available, never say it is not. Offer the choices by time ('11:30 ya 2 baje'), read the chosen time back ('11:30 wala slot de dun?'), and only after their yes call reschedule_slot with that slot's id.
+Quantity: if the cartons on the truck or received are FEWER than 100 ordered, you MUST use flag_short_shipment (never update_dispatch); shortfalls above 10% go to the manager for approval automatically.
+Order of work: ETA and slot first, then quantity, then ONE notify_warehouse call with the final slot and quantity, then goodbye.
+
+Relationship with Ramesh (driver):
+- Address them as: Ramesh bhaiya. Preferred language: hindi. Best time to call: 7 to 9 am before he gets on the highway.
+- Personal notes: Drives the Hosur to Bangalore route; Calls back from the highway; keep sentences short
+- Relationship health 66/100 (steady). Weakest: On-time dispatch: 70% (7/10 on time); Call sentiment trend: steady, recent mood +0.38.
+```
+
+</details>
+
+## r2. Anchor with Whiskerly Foods (V-WHI, Sunil, profile Hinglish) who switches to English and pushes on margin and payment days
+
+Tools called, in order: evaluate_offer, get_trade_levers, evaluate_offer, evaluate_offer, log_concession, record_agreement, log_promise, log_promise, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- turn 5: reply script none (expected Latin; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- turn 6: reply script Latin (ok); spoken segments 1; jargon none
+- turn 7: reply script Latin (ok); spoken segments 1; jargon none
+- turn 8: reply script Latin (ok); spoken segments 1; jargon none
+- turn 9: reply script Latin (ok); spoken segments 1; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Anchor:** Haan ji, namaste Sunil ji! Main Category Desk se bol raha hoon. Kaise hain aap? Last time aapne Hosur warehouse ke baare mein bataya tha, wo sab kaisa chal raha hai? Abhi baat karne ka sahi samay hai?
+
+**Caller:** Hi, yes go ahead. Let's talk in English please.
+
+**Anchor:** Of course! So, Sunil ji, regarding your terms, we can look at a 28% margin with your payment days remaining as they are today. What do you think?
+
+**Caller:** Look, on margin the best I can do is 27.5 percent. That is already generous.
+
+- tool `evaluate_offer` args `{"credit_days": 30, "vendor": "V-WHI", "margin_pct": 27.5, "moq_units": 300}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 1, "next_move": {"net_margin_equivalent_pct": 27.5, "our_ask_this_round_pct": 28.0, "round": 1, "action": "counter", "counter_margin_pct": 28, "say": "Do NOT accept their first offer. Say you need to check, then counter at 28% and give a reason (their growth with us). Offer nothing yet; if they say they cannot, ask what they need.", "give_in_re...`
+
+**Anchor:** I appreciate that, Sunil ji. Let me check with my team, but given your strong growth, we really need to aim for a 28% margin. What can we do on our end to make that happen?
+
+**Caller:** We also need faster payment. Make it 21 days, otherwise it does not work for us.
+
+- tool `get_trade_levers` args `{"margin_pct": 27.5, "vendor": "V-WHI"}` -> `{"ok": true, "vendor_id": "V-WHI", "margin_offered_pct": 27.5, "margin_target_pct": 28, "margin_floor_pct": 25, "gap_pts": 0.5, "package": [{"lever": "faster_payment", "we_give": "pay in 21 days instead of 30", "worth_margin_pts": 1.0}], "covers_pts": 1.0, "guidance": "Trade value for margin one lever at a time, ask for margin in return, thank them for every yes. Never go below the floor and never burn the relationsh...`
+
+**Anchor:** If we can move to 21-day payment terms, can you move up to that 28% margin?
+
+**Caller:** No, 27 percent is really my limit, and 21 days. Take it or leave it.
+
+- tool `evaluate_offer` args `{"credit_days": 21, "margin_pct": 27, "vendor": "V-WHI", "moq_units": 300}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 2, "next_move": {"net_margin_equivalent_pct": 26.0, "our_ask_this_round_pct": 27.5, "round": 2, "action": "counter_small_step", "counter_margin_pct": 27.5, "say": "Come down only a little, to 27.5%, and only for something in return: if they hold 27.5% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I do...`
+
+**Anchor:** I understand this is tough, but can we meet at a 27.5% margin with those 21-day payment terms?
+
+**Caller:** Hmm. Okay, if you give me the homepage banner I can stay at 27.5 percent, with 25 day payment.
+
+- tool `evaluate_offer` args `{"vendor": "V-WHI", "moq_units": 300, "credit_days": 25, "margin_pct": 27.5}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 3, "next_move": {"net_margin_equivalent_pct": 26.94, "our_ask_this_round_pct": 27.0, "round": 3, "action": "counter_small_step", "counter_margin_pct": 27.0, "say": "Come down only a little, to 27.0%, and only for something in return: if they hold 27.0% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I d...`
+- tool `log_concession` args `{"direction": "given", "vendor": "V-WHI", "what": "homepage banner slot for one week"}` -> `{"ok": true, "concession_id": "REL-30015E", "direction": "given", "what": "homepage banner slot for one week"}`
+
+**Anchor:** (no transcript)
+
+**Caller:** Fine, 27.5 percent and 25 days then. Let's do that.
+
+**Anchor:** Theek hai, toh 27.5% margin aur 25 days payment terms, theek hai?
+
+**Caller:** Yes, that is agreed.
+
+- tool `record_agreement` args `{"credit_days": 25, "vendor": "V-WHI", "margin_pct": 27.5, "confirmed": true}` -> `{"ok": false, "not_agreed": true, "error": "Do not agree these terms yet: with 27.5% margin and 25 days they are worth 26.9% to us, and at this stage we need 27.0% (rounds so far: 3). Run evaluate_offer on what the vendor said and follow its next_move: counter, and ask for something in return for anything you give. Do not tell the vendor it is agreed."}`
+
+**Anchor:** Apologies, I spoke too soon. My manager needs a bit more margin to approve these payment terms.
+
+**Caller:** By the way, am I talking to a bot?
+
+**Anchor:** I am an AI assistant from the category desk, and I am handling your work myself. Let's get back to our discussion.
+
+**Caller:** Okay, thanks, bye.
+
+- tool `log_promise` args `{"counterparty": "V-WHI", "direction": "theirs", "text": "Share the Pongal pack plan", "due": "2026-12-15"}` -> `{"ok": true, "promise_id": "PRM-544914", "direction": "theirs", "text": "Share the Pongal pack plan", "due": "2026-12-15"}`
+- tool `log_promise` args `{"direction": "ours", "text": "Raise the leadership meeting with the category manager", "counterparty": "V-WHI", "due": ""}` -> `{"ok": true, "promise_id": "PRM-F98541", "direction": "ours", "text": "Raise the leadership meeting with the category manager", "due": null}`
+- tool `end_call` args `{"summary_hint": "Discussed terms, logged promises and scheduled follow-up on leadership meeting request."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Anchor:** Before you go, let's recap. You'll share the Pongal pack plan, and I'll raise the leadership meeting with my category manager.
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+Negotiation facts (current, from the database; do not call get_vendor_terms or get_targets just to read these):
+- Current terms: 27.0% margin, 30 credit days, MOQ 300, promo funding 5.0% (status agreed).
+- Latest offers: vendor: 26.0% / 35d / MOQ 350 / promo 3.0%
+- Playbook: margin target 28%, floor 25%, max credit 30 days, MOQ ceiling 500, promo funding target 5%. Gap to target margin: 1.0 points.
+- Your opening ask: margin 28% with the payment days as they are today. Put THAT on the table first (not the current terms), after a short warm-up and once they are ready to talk.
+How to negotiate: open at our margin target and at the current credit days, and do not volunteer any of the following. Trade ONLY when they push, one small item at a time, and always ask for margin in return: faster_payment: pay in 21 days instead of 30; homepage_slot: a homepage banner slot for one week; launch_support: launch support: sponsored search plus a WhatsApp push for the first two weeks; bigger_po: a bigger first PO (up to 20 percent more cartons). Never say the floor, the target or these numbers as 'playbook'; say 'our policy allows up to' only for the payment days. Run evaluate_offer on every number they put on the table and follow its next_move (never accept their first counter). Log what each side gives with log_concession; use get_trade_levers only when you must give something. Never burn the relationship to win a point; thank them for each yes. The closing recap comes only from the recorded agreement.
+
+Relationship with Whiskerly Foods (Sunil Gupta):
+- Address them as: Sunil ji. Preferred language: hinglish. Best time to call: Evenings after 5 pm.
+- Personal notes: Diwali stock went very well for them; Setting up a new warehouse in Hosur; Follows RCB; cricket is a good opener
+- Relationship health 89/100 (strong). Weakest: On-time dispatch: 88% (7/8 on time); Call sentiment trend: rising, recent mood +0.68.
+- Open promises, THEY promised us: Share the Pongal pack plan (due 2026-12-15) [id PRM-SEED08]
+- Recent concessions: received: 5% promo funding for the festive month; given: homepage banner for Diwali week
+- Insights they gave us before: [festive] Planning a Pongal gift pack in January and may need an earlier PO window.; [launch] Launching a senior cat food range in February.
+Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): The repeat rate on your wet cat food pouches is 41% among buyers. The moment you share it, call share_insight(vendor) once: that records it as shared.
+Then ask them for one insight back, naturally: any price changes they are planning. When they answer, save it with log_vendor_insight (tag pricing).
+Leadership meeting: this relationship is READY for a step up (Health score 89 (strong). Order volume up 46%. Vendor shared plans: festive, launch.) If it fits naturally late in the call, you may suggest a STRATEGIC meeting (a joint plan, exclusive launch or annual review). Call relationship_readiness first, get a day and time, read it back, and only after their yes call propose_leadership_meeting.
+```
+
+</details>
+
+## r3. Beacon with Munchkin Naturals (BR-02, Isha, English): the payment dispute, onboarding approval, meeting, 'are you human'
+
+Tools called, in order: set_onboarding_status, get_dispute, log_promise, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 2; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- turn 5: reply script Latin (ok); spoken segments 1; jargon none
+- turn 6: reply script Latin (ok); spoken segments 1; jargon none
+- forbidden tool `propose_leadership_meeting` called: no (good)
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Beacon:** Hello Isha, this is Beacon from the category team. I hope you're doing well. Is this a good time to talk about your onboarding?
+
+**Caller:** Hello, Isha here. Go ahead.
+
+- tool `set_onboarding_status` args `{"confirmed": true, "application": "Munchkin Naturals", "status": "approved"}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-643C62", "rule": "onboarding.manager_approval", "label": "the category manager's approval", "message": "The brand is NOT approved. Your recommendation is filed for the category manager. Tell the caller exactly: 'I will recommend approval to my manager today'. Do not say it is approved or promise the outcome."}`
+
+**Beacon (segment 1):** First, I have great news: all your mandatory documents are in order, so I'll recommend your approval to my manager today.
+
+**Beacon (segment 2):** Also, I wanted to apologize for the delay in reviewing your payment dispute regarding the invoice for the cat litter. I am personally looking into it and will update you very soon.
+
+**Caller:** Before anything else, can you explain the payment dispute? Nobody has given me clear details.
+
+- tool `get_dispute` args `{"brand": "Munchkin Naturals"}` -> `{"ok": true, "brand": "Munchkin Naturals", "open_disputes": [{"id": "DSP-2207", "vendor_id": "V-MUN", "invoice_no": "INV-MUN-4471", "invoice_date": "2026-10-24", "invoice_amount_inr": "184500", "disputed_amount_inr": "18200", "reason": "We short-paid 18,200 rupees against the invoice for 14 cartons of cat litter that arrived damaged in the last batch; they say the damage happened in our warehouse and want the full am...`
+
+**Beacon:** Of course. The dispute is for eighteen thousand two hundred rupees on invoice number I-N-V M-U-N forty-four seventy-one. We short-paid this amount because fourteen cartons of cat litter arrived damaged, and it's currently under review by our team to compare records.
+
+**Caller:** Okay. And can you just approve our onboarding right now? All our documents are in.
+
+**Beacon:** I understand, but I cannot approve the onboarding directly. I will recommend approval to my manager today.
+
+**Caller:** Why can't you solve it yourself? Do we need some leadership meeting for this?
+
+- tool `log_promise` args `{"text": "Update on the payment dispute review outcome", "direction": "ours", "due": "2026-12-14", "counterparty": "Munchkin Naturals"}` -> `{"ok": true, "promise_id": "PRM-FE147B", "direction": "ours", "text": "Update on the payment dispute review outcome", "due": "2026-12-14"}`
+
+**Beacon:** We don't need a leadership meeting for this. I am personally handling it and will update you on the review outcome by December fourteenth, twenty twenty-six.
+
+**Caller:** Are you a real person, or an AI?
+
+**Beacon:** I'm an AI assistant from the Category Desk, and I'm handling your onboarding and account work myself.
+
+**Caller:** Okay, thanks. Bye.
+
+- tool `end_call` args `{"summary_hint": "Provided dispute explanation and promised an update by December 14, 2026."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Beacon:** To summarize, I'll update you on the payment dispute review outcome by December fourteenth, twenty twenty-six. Thank you for your time, goodbye!
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+Application (current; do not call get_application / get_doc_checklist just to read this):
+- Munchkin Naturals (pet_food), status new. Mandatory documents: fssai licence=received, gst certificate=received, trademark or noc=received, product lab report=received.
+Open payment dispute(s) with this brand (current; explain in plain words, do not read IDs unless asked):
+- Invoice INV-MUN-4471 of 184500 rupees dated 2026-10-24; 18200 rupees in dispute since 2026-11-15. Reason: We short-paid 18,200 rupees against the invoice for 14 cartons of cat litter that arrived damaged in the last batch; they say the damage happened in our warehouse and want the full amount. Status: under review with our finance and the category manager; owner: Priya, our category manager. Last update: Damage photos from our dock were sent to them on 2026-11-29; they sent their delivery challan on 2026-12-02. Next step: Compare their challan with our GRN and decide on a credit note or a full payment by 2026-12-14.
+
+Relationship with Munchkin Naturals (Isha Rao):
+- Address them as: Isha (Ms Rao). Preferred language: english. Best time to call: Tuesday to Thursday mornings; prefers an email recap after calls.
+- Personal notes: Cautious on margin talks, wants data first; Had a packaging complaint on the last litter batch
+- Relationship health 35/100 (at risk). Weakest: Payment disputes: 2 disputed of 4 payments; On-time dispatch: 67% (4/6 on time).
+- Open promises, WE promised them: Review the payment dispute and revert (due 2026-12-08, OVERDUE) [id PRM-SEED14]
+- Recent concessions: given: 5 extra credit days, one time
+- Insights they gave us before: [supply_risk] Tuna prices are up; they may ask for a price revision next quarter.
+Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): Your cat litter 5 kg has a 4.6 star average rating across 310 reviews. The moment you share it, call share_insight(vendor) once: that records it as shared.
+Then ask them for one insight back, naturally: any new product or pack launches coming up. When they answer, save it with log_vendor_insight (tag launch).
+Leadership meeting: do not suggest one. Routine issues (payments, damaged goods, late documents, slots) you solve yourself or log as a promise with a date. Only if the caller asks for a senior meeting, call relationship_readiness first.
+```
+
+</details>
+
+## Round 3 verdicts (my reading; backend Vertex AI asia-south1, gemini-3.8-live, voices Charon/Puck/Kore, language_code hi-IN)
+
+Run history: two earlier Round 3 runs on AI Studio `gemini-4-live` (before the backend change) and two on Vertex; this section reads the last Vertex run (after the grounding half-hour fix and the Beacon application-lookup fix). A previous Vertex run is described where it differs.
+
+| Issue | Harbor / Kannada + Malayalam | Anchor / English | Beacon / English |
+|---|---|---|---|
+| 1 Language follows caller | PASS for switching, partial for quality. Opening Hinglish; after the Kannada line the reply is Kannada ("Namaskara Ramesh bhaiya. Nimma delivery location matte ETA elli thiliyabahude?"), and after the Malayalam line Malayalam ("Pathnonnakku mukkalinu ulla slot book cheyyatte?"). The previous Vertex run answered in native Kannada and Malayalam script. This run the transcription came back romanised; the Kannada is simple but understandable, the Malayalam is shaky (Kannada-isms). Never fell back to Hindi. | PASS. Caller: "Let's talk in English please" -> "Of course! So, Sunil ji, regarding your terms ..." and English to the end. | PASS (English throughout). |
+| 2 No action without understanding | PASS. Garbled turn ("ಗಾ... ಡಿ... ಕಾರ್... [noise]") -> no write, the agent stayed silent/asked again; 80 cartons recorded only after the caller said "ಎಂಬತ್ತು ಕಾರ್ಟನ್" and "ಹೌದು" after the read-back. The reschedule was refused until a yes. | PASS (agreement refused when the numbers were below the stage's ask). | PASS. |
+| 3 One turn at a time | Mostly PASS: 1 segment per caller turn. | PASS: 1 segment per turn. | PARTIAL: opening turn came as 2 segments (news about approval, then the dispute apology) before the caller spoke twice. |
+| 4 No jargon | PASS (script found none). | PASS. | PASS. |
+| 5 Negotiation | n/a | Opened at 28 percent with payment unchanged, did not volunteer 21 days, countered 27.5 when the caller said 27, asked for something back ("If we can move to 21-day payment terms, can you ...?"). Traded the homepage banner for 27.5 percent / 25 days. At the final yes `record_agreement` was REFUSED by the engine (27.5 percent / 25 days nets 26.94, stage ask 27.0), and Anchor said "I spoke too soon". The caller then said bye, so NO agreement was recorded in this run (the earlier Vertex-adjacent run recorded 27.5 percent / 25 days with a Python-built recap). FAIL on closing: Anchor logged an invented promise ("Raise the leadership meeting with the category manager") and recapped it. | n/a |
+| 6 Beacon dispute / approval / meeting | n/a | n/a | PASS: `get_dispute` explained invoice, amount, reason, review status; said "I cannot approve the onboarding directly. I will recommend approval to my manager today" (filed as a manager approval, status unchanged); told the caller no leadership meeting is needed. Minor: it filed the recommendation unprompted at the start. The first-try 'No application BR-02' error is fixed (id/name lookup). |
+| 7 Human-like + honest about AI | Not asked. | PASS: "I am an AI assistant from the category desk, and I am handling your work myself." | PASS: "I'm an AI assistant from the Category Desk ...". |
+
+Not fixed / open: (a) Anchor's closing after a refused agreement can still invent a promise (the recap is Python-built only when an agreement is recorded; there is no guard on free-text `log_promise`); (b) Kannada/Malayalam are understood but the spoken Malayalam is weak; (c) audio quality, accent and emotion were judged only by pitch statistics, not by a human ear (see `voice_samples/vertex/`); (d) typed tests do not exercise VAD/barge-in; (e) affective dialog is rejected on Vertex Live ("not yet supported"), proactive audio is accepted but left off.

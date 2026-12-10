@@ -34,10 +34,10 @@ sys.path.insert(0, str(APP_DIR))
 load_dotenv(APP_DIR.parent / ".env", override=False)
 
 from categorydesk import audio_codec as codec  # noqa: E402
+from categorydesk import config  # noqa: E402
 
 SIM_AUDIO = APP_DIR / "sim_audio"
-TTS_MODEL = os.environ.get("TTS_MODEL", "gemini-3.8-flash-tts")
-TTS_VOICE = os.environ.get("TTS_VOICE", "Charon")
+TTS_VOICE = os.environ.get("TTS_VOICE", "hi-IN-Chirp3-HD-Charon")  # Cloud Text-to-Speech; only used when sim_audio/ lacks a line
 FRAME = 160  # 20 ms at 8 kHz
 FRAME_S = 0.02
 
@@ -62,35 +62,32 @@ def _wav_path(name: str) -> Path:
 
 
 def ensure_tts() -> None:
+    """Caller speech is cached in sim_audio/. Missing lines are synthesised with Cloud Text-to-Speech (hi-IN Chirp3-HD voice, ADC auth)."""
     SIM_AUDIO.mkdir(exist_ok=True)
     missing = [k for k in LINES if not _wav_path(k).exists()]
     if not missing:
         return
-    from google import genai
+    import google.auth
+    import google.auth.transport.requests
 
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"api_version": "v1beta"})
+    creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    creds.refresh(google.auth.transport.requests.Request())
+    project = os.environ.get("GOOGLE_CLOUD_PROJECT", "category-desk-1210-5423")
     for k in missing:
-        for attempt in range(3):
-            try:
-                it = client.interactions.create(
-                    model=TTS_MODEL,
-                    input=[{"type": "user_input", "content": [{"type": "text", "text": LINES[k]["tts"],
-                            "annotations": [{"type": "speech_metadata", "style": TTS_STYLE}]}]}],  # fmt: skip
-                    response_format={"type": "audio", "mime_type": "audio/l16", "sample_rate": 24000},
-                    generation_config={"speech_config": [{"voice": TTS_VOICE}]},
-                )
-                pcm = base64.b64decode(it.output_audio.data)
-                with wave.open(str(_wav_path(k)), "wb") as w:
-                    w.setnchannels(1)
-                    w.setsampwidth(2)
-                    w.setframerate(24000)
-                    w.writeframes(pcm)
-                break
-            except Exception as e:  # noqa: BLE001
-                if attempt == 2:
-                    raise
-                print(f"TTS retry {k}: {type(e).__name__}", file=sys.stderr)
-                time.sleep(2)
+        r = httpx.post(
+            "https://texttospeech.googleapis.com/v1/text:synthesize",
+            headers={"Authorization": f"Bearer {creds.token}", "x-goog-user-project": project},
+            json={"input": {"text": LINES[k]["tts"]}, "voice": {"languageCode": "hi-IN", "name": TTS_VOICE},
+                  "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": 24000, "speakingRate": 1.1}},
+            timeout=60,
+        )
+        r.raise_for_status()
+        pcm = base64.b64decode(r.json()["audioContent"])[44:]  # strip the WAV header Cloud TTS prepends
+        with wave.open(str(_wav_path(k)), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(pcm)
 
 
 def _bandpass_fir(taps: int = 129, lo: float = 300.0, hi: float = 3400.0, rate: float = 8000.0) -> np.ndarray:
@@ -524,8 +521,8 @@ def main() -> None:
     ap.add_argument("--out", default="")
     ap.add_argument("--no-task", action="store_true", help="do not pre-create the delegated Compass task (Harbor must know the PO itself)")
     a = ap.parse_args()
-    if not os.environ.get("GEMINI_API_KEY"):
-        sys.exit("GEMINI_API_KEY not set (put it in /Users/NS/build-with-gemini/.env)")
+    if not config.get_settings().live_ready:
+        sys.exit("No model backend: use Vertex (ADC) or set GEMINI_API_KEY")
     res = run_matrix(a.levels.split(","), a.runs, with_task=not a.no_task)
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=2, ensure_ascii=False))

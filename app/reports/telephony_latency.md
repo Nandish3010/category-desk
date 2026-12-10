@@ -112,3 +112,36 @@ Run per setting: `VAD_SILENCE_MS=... VAD_START_SENSITIVITY=... uv run python scr
 | 500 ms, start sensitivity LOW | 10 dB | 1446 | 2158 | 0.7 | no clear | 2/3 | 2.7 |
 
 Reading it: raising the silence to 700 ms cut spurious clears at 10 dB from 1.7 to 0.7 per call (clean stayed at 0.0) for about +50 ms (clean) and +40 ms (10 dB) of p50 latency, and every call finished its task. Low start-of-speech sensitivity did not help beyond that: spurious clears at 10 dB were the same (0.7), the intended barge-in at 10 dB was not detected at all in either low setting (no `clear` sent), and task success fell to 2/3 in all four low-sensitivity cells. **Chosen: `SILENCE_MS = 700`, start sensitivity left at the default.** The earlier note that the 500 ms setting was "the likely cause" is confirmed. Not measured: PSTN, real handsets.
+
+## Vertex AI asia-south1 (gemini-3.8-live, built-in voices)
+
+Generated 2026-12-11 00:20. **6 calls** through the real `/twilio/stream` endpoint and real Gemini Live (`gemini-3.8-live`). Same simulator and protocol path as above, but the Live backend is now Vertex AI (project category-desk-1210-5423, asia-south1, ADC), Harbor's voice Charon with `language_code` hi-IN, `NON_BLOCKING` tool declarations with SILENT scheduling, grounding guard on writes. Caller audio is the same cached Hinglish clips; levels clean and 10 dB only, 3 calls each (run 3 is the barge-in run). Compare with the AI Studio `gemini-3.8-live` numbers above (clean p50 2292 ms, 10 dB p50 1993 ms).
+
+### Results by noise level
+
+| SNR | calls | turns | latency p50 (ms) | p90 (ms) | max (ms) | no-response turns | task success | reschedule | short-ship approval | tool calls/call | barge-in clear (ms) | spurious clears/call |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| clean | 3 | 12 | 1516 | 1675 | 1683 | 0 | 3/3 | 3/3 | 3/3 | 3.7 | 326 | 0.0 |
+| 10 dB | 3 | 12 | 987 | 1813 | 2260 | 0 | 3/3 | 3/3 | 3/3 | 3.3 | none cleared | 0.3 |
+
+Server-side latency (the engine's own measure, last voiced caller frame -> first agent audio; noisy audio makes this clock unreliable): clean p50 442 ms, 10 dB p50 28 ms.
+
+## Transcription: what Gemini heard vs what was said
+
+| SNR | key numbers heard (11 / 30 / 80, of 3, avg) | text similarity to script (0-1, avg; low when Gemini transcribes Hindi in Devanagari) |
+|---|---|---|
+| clean | 3.0 | 0.79 |
+| 10 dB | 3.0 | 0.8 |
+
+Said (script): "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga" / "Haan, 11:30 kar do" / "Aur gaadi mein sirf 80 carton hain" / "Haan sahi hai"
+
+Heard by Gemini (input transcription as delivered by Live, per call):
+
+- **clean / run 1 (none)**: Haan bhaiya. Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga. | Haan. 11:30 kar do. | Gaadi mein sirf 80 carton hain. | Haan, sahi hai.
+- **clean / run 2 (none)**: Haan bhaiya. Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga. | 11:30 kar do. | Gaadi mein sirf 80 carton hain. | Haan, sahi hai.
+- **clean / run 3 (none, barge-in)**: हां भैया, रमेश बोल रहा हूं। ट्रैफिक में फंसा हूं। 11:00 बजे तक पहुंचूंगा। | हां। 11:30 कर दो। | Gadi mein sirf 80 carton hain. | हां, सही है।
+- **10 dB / run 1 (road)**: Haan bhaiya, Ramesh bol raha hoon. | Ramesh bol raha hoon. Traffic mein phansa hoon, 11:00 baje tak pahunchunga. | 11:30 kar do. | Gadi mein sirf 80 carton hain. | Haan, sahi hai.
+- **10 dB / run 2 (dock)**: Haan bhaiya, Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga. | 11:30 kar do. | Aur gaadi mein sirf 80 carton hain. | Haan, sahi hai.
+- **10 dB / run 3 (mixed, barge-in)**: 11:30 | Aur? Gaadi mein sirf 80 cartons hain. | Haan, sahi hai.
+
+Reading the Vertex numbers (honest): p50 is lower than the AI Studio runs above (clean 1516 vs 2292 ms; 10 dB 987 vs 1993 ms) and task success is 6/6 (it was 1/3 at 10 dB before), with fewer tool calls per call (3.3-3.7 vs 5.7-6.7; the model no longer narrates or repeats silent writes). Caveats: 3 calls per level, one region, one afternoon; the 10 dB barge-in run did NOT clear the agent's speech ("none cleared": the caller's interruption was not taken as speech over the noise at default VAD sensitivity), which is a regression against the earlier 10 dB barge-in clear time of 226 ms and is the one number here that should be re-measured with more runs before anyone relies on barge-in at 10 dB. The server-side clock is unreliable under noise, as before.

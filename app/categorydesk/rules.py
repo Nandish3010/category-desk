@@ -27,6 +27,7 @@ LABELS = {
     "inward.short_shipment_tolerance_pct": "shortage limit {limit}%",
     "inward.slot_capacity": "one PO per dock slot",
     "onboarding.mandatory_docs": "mandatory documents rule",
+    "onboarding.manager_approval": "the category manager's approval",
     "relationship.no_competitor_data": "no competitor data rule",
 }
 

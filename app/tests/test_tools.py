@@ -160,7 +160,9 @@ def test_beacon_flow():
     r = call("beacon", "set_onboarding_status", application="PawPure", status="approved", confirmed=True)
     assert r["approval_required"]
     assert call("beacon", "mark_doc_received", application="PawPure", doc="fssai_licence", confirmed=True)["ok"]
-    assert call("beacon", "set_onboarding_status", application="PawPure", status="approved", confirmed=True)["ok"]
+    r = call("beacon", "set_onboarding_status", application="PawPure", status="approved", confirmed=True)
+    assert r["approval_required"] and r["rule"] == "onboarding.manager_approval"  # Beacon only recommends; the manager decides
+    assert S().one("brand_applications", {"id": "APP-PAW"})["status"] == "conditional"
 
 
 def test_compass_tools():

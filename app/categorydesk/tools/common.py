@@ -66,12 +66,20 @@ def register_applier(kind: str):
     return deco
 
 
+# Note-taking tools: the model needs no spoken follow-up from their result. Declared NON_BLOCKING and answered with SILENT
+# scheduling (live.py) so the result is added to the context WITHOUT triggering a new spoken turn (otherwise the model
+# talks again after every note: "I have noted that", which is how 2-3 agent turns in a row happened).
+SILENT_TOOLS = {"log_promise", "mark_promise", "log_vendor_insight", "log_concession", "share_insight", "end_call"}
+
+
 def declarations(names: list[str]) -> list[dict[str, Any]]:
     """Function declarations (google-genai FunctionDeclaration dicts) for the named tools."""
     out = []
     for n in names:
         s = TOOLS[n]
         decl: dict[str, Any] = {"name": s.name, "description": s.description}
+        if n in SILENT_TOOLS:
+            decl["behavior"] = "NON_BLOCKING"
         if s.params:
             decl["parameters"] = {
                 "type": "OBJECT",
@@ -247,8 +255,17 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
             elif t is bool and isinstance(v, str):
                 v = v.strip().lower() in ("true", "yes", "1")
             kwargs[p["name"]] = v
+    guard = None
+    if spec.write and ctx.require_evidence and kwargs.get("confirmed"):
+        from .. import grounding
+
+        guard = grounding.check_write(ctx, name, kwargs)
+    elif name == "end_call" and ctx.require_evidence:
+        from .. import grounding
+
+        guard = grounding.check_end_call(ctx)
     try:
-        result = spec.fn(ctx, **kwargs)
+        result = guard if guard is not None else spec.fn(ctx, **kwargs)
     except GrowthDataNotLoaded as e:
         result = {"ok": False, "growth_data_loaded": False, "error": str(e)}
     except TypeError as e:

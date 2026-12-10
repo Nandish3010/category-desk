@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Category Desk console</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="overview.css">
 </head>
 <body>
 <header class="topbar">
   <div class="dots"><i></i><i></i><i></i></div>
   <h1>Category Desk</h1>
-  <nav class="viewtabs" id="viewTabs"><button data-view="console" class="active">Console</button><button data-view="growth">Growth</button></nav>
+  <nav class="viewtabs" id="viewTabs"><button data-view="overview" class="active">Command center</button><button data-view="console">Console</button><button data-view="growth">Growth</button></nav>
   <span id="modeBadge" class="badge">mode: ...</span>
   <span id="packBadge" class="badge">category: ...</span>
   <span id="evStatus" class="evstatus" title="/ws/events connection"><i></i><span>events</span></span>
@@ -18,9 +19,11 @@
   <button id="resetBtn" class="btn ghost-light">Reset demo</button>
 </header>
 
+<main class="overview" id="overviewView"></main>
+
 <main class="cols">
   <section class="panel" id="callPanel">
-    <h2>Live call: <span id="callTitle">pick an agent</span></h2>
+    <div class="callhead"><span id="callAvatar" class="callavatar"></span><h2>Live call: <span id="callTitle">pick an agent</span></h2></div>
     <div id="agentPills" class="pills"></div>
     <div class="row">
       <label for="cpSelect" class="lbl">Counterparty</label>
@@ -33,6 +36,7 @@
       <button id="micBtn" class="mic" title="Click to mute / unmute" disabled>MIC</button>
       <span id="micState" class="micstate">idle</span>
       <span id="latChip" class="chip">latency: - ms</span>
+      <label class="chip" title="Band-limit the agent's voice to 300-3400 Hz with light compression, like a phone call. On by default for Beacon, Anchor and Harbor; off for Compass."><input type="checkbox" id="phoneLine"> phone line</label>
     </div>
     <div id="transcript" class="transcript" aria-live="polite">
       <div class="empty">Transcript appears here once the call starts.</div>
@@ -73,5 +77,6 @@
 <script src="app.js"></script>
 <script src="growth.js"></script>
 <script src="relationships.js"></script>
+<script src="overview.js"></script>
 </body>
 </html>

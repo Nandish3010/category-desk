@@ -95,3 +95,7 @@ def _populate(st) -> None:
     from .growth.seed import seed_growth
 
     seed_growth(st)
+
+    from . import activity_seed
+
+    activity_seed.populate(st)

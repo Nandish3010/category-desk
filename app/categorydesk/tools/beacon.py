@@ -17,6 +17,11 @@ def _app(ident: str, ops: Ops | None = None) -> dict | None:
     ops = ops or get_store()
     row = ops.get("brand_applications", ident) or next(
         (a for a in ops.find("brand_applications") if a["brand"].lower() == ident.lower()), None)
+    if not row:  # the model sometimes passes the counterparty id (BR-02) or the company's full name
+        cp = ops.get("counterparties", ident) or next(
+            (c for c in ops.find("counterparties") if (c.get("name") or "").lower() == ident.lower()), None)
+        name = ((cp or {}).get("name") or "").lower()
+        row = next((a for a in ops.find("brand_applications") if name and a["brand"].lower() in name), None)
     if row:
         row["docs"] = db.jloads(row["docs"], {}) or {}
     return row
@@ -101,6 +106,47 @@ def mark_doc_received(ctx: CallContext, application: str, doc: str, confirmed: b
     return _set_doc(ctx, application, doc, "received", "mark_doc_received")
 
 
+@tool()
+def get_dispute(ctx: CallContext, brand: str) -> dict[str, Any]:
+    """Get the payment dispute details for a brand so you can explain it: invoice numbers, amounts, dates, the reason, where it stands, who owns it and the next step with its date. Only this brand's own disputes.
+
+    Args:
+        brand: Vendor id (V-MUN), brand name (Munchkin Naturals) or counterparty id.
+    """
+    from .anchor import _vendor
+    from .relationship import _same_vendor_or_none
+
+    v = _vendor(brand)
+    if not v:
+        cp = get_store().get("counterparties", brand.strip())
+        v = get_store().get("vendors", cp["org_id"]) if cp and cp.get("org_id") else None
+    if not v:
+        return {"ok": False, "error": f"No brand {brand}"}
+    err = _same_vendor_or_none(ctx, v["id"])
+    if err:
+        return {"ok": False, "error": err, "rule": "relationship.no_competitor_data"}
+    rows = get_store().find("disputes", {"vendor_id": v["id"]}, order_by="opened_on", desc=True)
+    open_ = [r for r in rows if r["status"] != "resolved"]
+    return {"ok": True, "brand": v["name"], "open_disputes": open_, "resolved_disputes": [r for r in rows if r["status"] == "resolved"],
+            "message": "Explain the open dispute in plain words (invoice, amount, reason, where it stands, who owns it, next step and date). "
+                       "If they ask for anything not here, say you will find out and revert by a date, and log that promise."
+                       if open_ else "No open payment dispute on record for this brand.",
+            "_title": f"get_dispute {v['name']}"}  # fmt: skip
+
+
+def dispute_context(vendor_id: str) -> str:
+    """Compact open-dispute facts for the system instruction (so no lookup is needed)."""
+    rows = [r for r in get_store().find("disputes", {"vendor_id": vendor_id}, order_by="opened_on", desc=True) if r["status"] != "resolved"]
+    if not rows:
+        return ""
+    out = ["Open payment dispute(s) with this brand (current; explain in plain words, do not read IDs unless asked):"]
+    for r in rows:
+        out.append(f"- Invoice {r['invoice_no']} of {r['invoice_amount_inr']} rupees dated {r['invoice_date']}; {r['disputed_amount_inr']} rupees in dispute since {r['opened_on']}. "
+                   f"Reason: {r['reason']} Status: {r['status']}; owner: {r['owner']}. Last update: {r['last_update']} "
+                   f"Next step: {r['next_step']} by {r['next_step_date']}.")
+    return "\n".join(out)
+
+
 def _apply_status(t: Txn, args: dict) -> tuple[dict, str]:
     a = _app(args["application_id"], t)
     snap = t.snapshot("brand_applications", a["id"])
@@ -110,7 +156,7 @@ def _apply_status(t: Txn, args: dict) -> tuple[dict, str]:
 
 @tool(write=True)
 def set_onboarding_status(ctx: CallContext, application: str, status: str, confirmed: bool = False) -> dict[str, Any]:
-    """Set the onboarding go/no-go status: conditional, approved or rejected. Missing mandatory documents need manager approval.
+    """Set the onboarding status: new, conditional or rejected. You can NEVER approve a brand: status approved does not change anything, it only files a recommendation for the category manager, who decides. Say "I will recommend approval to my manager today".
 
     Args:
         application: Application id or brand name.
@@ -126,6 +172,17 @@ def set_onboarding_status(ctx: CallContext, application: str, status: str, confi
         return {"ok": False, "error": f"No application {application}"}
     chk = rules.check_onboarding_status(a["category"], a["docs"], status)
     args = {"application_id": a["id"], "status": status}
+    if status == "approved":  # the agent only recommends; the category manager decides (approval applies the status)
+        if chk["ok"]:
+            chk = rules._res(False, "onboarding.manager_approval", "category manager", status,
+                             "Only the category manager can approve a brand; the recommendation is filed.")
+        ap = create_approval(ctx, "onboarding_status", ctx.agent, {"args": args, "vendor": a["brand"], "recommendation": True}, chk,
+                             f"Recommend approval of {a['brand']}")  # fmt: skip
+        r = approval_result(ap, chk)
+        r["message"] = ("The brand is NOT approved. Your recommendation is filed for the category manager. Tell the caller exactly: "
+                        "'I will recommend approval to my manager today'. Do not say it is approved or promise the outcome.")
+        r["_title"] = f"set_onboarding_status {a['brand']} → approved: recommendation filed for the manager"
+        return r
     if not chk["ok"]:
         ap = create_approval(ctx, "onboarding_status", ctx.agent,
                              {"args": args, "vendor": a["brand"]}, chk,

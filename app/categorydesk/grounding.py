@@ -1,0 +1,170 @@
+"""Never act without understanding: a write on a vendor-facing live call must be backed by what the caller actually said.
+
+Rule (checked in code, in tools.common.run_tool, when ctx.require_evidence is set, i.e. on live vendor calls):
+- every number in the write (cartons, margin, days, MOQ ...) appears in the caller's own words, OR the agent read it back and the
+  caller then said a clear yes (a yes word in any supported language);
+- there is at least one caller utterance at all.
+If not, the write is refused and the agent is told to ask again in the caller's language.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+NUMERIC_ARGS = ("qty_dispatched", "qty_actual", "qty_received", "margin_pct", "credit_days", "moq_units", "promo_funding_pct")
+
+YES_WORDS = {
+    # Hindi / Hinglish, English
+    "haan", "han", "ha", "haanji", "ji", "jee", "yes", "yeah", "yep", "ok", "okay", "theek", "thik", "sahi", "bilkul", "correct", "right",
+    "sure", "done", "agreed", "fine", "confirm", "confirmed", "kar", "kardo", "accha", "acha", "achha",
+    # Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati (Roman) 
+    "houdu", "hauda", "howdu", "sari", "sariyaagide", "aam", "amam", "seri", "sariyaana", "avunu", "avnu", "oppukunta", "shari", "athe", "ariyam",
+    "ho", "hoy", "hoye", "haa", "hā", "hobe", "ಹೌದು", "ಸರಿ", "ಆಯ್ತು", "ಹೂಂ", "ஆம்", "சரி", "అవును", "సరే", "ശരി", "അതെ", "होय", "हो", "हाँ", "हां", "ठीक", "जी", "হ্যাঁ", "ঠিক", "હા", "બરાબર",
+}  # fmt: skip
+NATIVE_YES = ("ಹೌದು", "ಸರಿ", "ಆಯ್ತು", "ಆಯಿತು", "ಹೂಂ", "ஆம்", "ஆமா", "சரி", "అవును", "సరే", "ఓకే", "ശരി", "അതെ", "ഉവ്വ്", "ഓകെ", "होय", "हो", "हाँ", "हां",
+              "ठीक", "बरोबर", "जी", "হ্যাঁ", "ঠিক", "હા", "બરાબર", "ઠીક")  # fmt: skip
+YES_WORDS |= {"deal", "sounds", "good", "please", "go", "ahead", "proceed", "absolutely", "certainly", "alright", "yup", "ji", "sahi", "perfect", "great"}
+CLOSING = ("bye", "goodbye", "thanks", "thank", "dhanyavaad", "dhanyawad", "dhanyavad", "shukriya", "namaste", "namaskar", "namaskara", "nandi", "nanri", "nandri",
+           "alvida", "cheers", "ttyl", "tata", "later", "bas", "ಧನ್ಯವಾದ", "ಬೈ", "ನಮಸ್ಕಾರ", "நன்றி", "ధన్యవాదాలు", "നന്ദി", "ബൈ", "धन्यवाद", "आभार", "बाय",
+           "नमस्ते", "ধন্যবাদ", "આભાર", "બાય", "that's all", "thats all", "nothing else", "nothing more", "no, that's it", "that is all")  # fmt: skip
+NO_WORDS = {"no", "nahi", "nahin", "nope", "na", "illa", "ಇಲ್ಲ", "இல்லை", "కాదు", "അല്ല", "नाही", "नहीं"}
+
+_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twenty": 20,
+    "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90, "hundred": 100,
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "paanch": 5, "panch": 5, "chhe": 6, "saat": 7, "aath": 8, "nau": 9, "das": 10, "bees": 20,
+    "tees": 30, "chalis": 40, "pachas": 50, "saath": 60, "sattar": 70, "assi": 80, "nabbe": 90, "sau": 100,
+    "ondu": 1, "eradu": 2, "mooru": 3, "nalku": 4, "aidu": 5, "hattu": 10, "ippattu": 20, "muvattu": 30, "nooru": 100,
+    "onnu": 1, "rendu": 2, "moonu": 3, "naalu": 4, "anju": 5, "pathu": 10, "noor": 100, "nooru.": 100,
+}  # fmt: skip
+
+
+NATIVE_NUMBERS = {  # substring match (inflected forms such as ಹನ್ನೊಂದಕ್ಕೆ still contain the stem)
+    "ಹತ್ತ": 10, "ಹನ್ನೊಂದ": 11, "ಇಪ್ಪತ್ತ": 20, "ಮೂವತ್ತ": 30, "ನಲವತ್ತ": 40, "ಐವತ್ತ": 50, "ಅರವತ್ತ": 60, "ಎಪ್ಪತ್ತ": 70, "ಎಂಬತ್ತ": 80, "ತೊಂಬತ್ತ": 90, "ನೂರ": 100,
+    "പത്ത": 10, "പതിനൊന്ന": 11, "ഇരുപത": 20, "മുപ്പത": 30, "നാല്പത": 40, "അമ്പത": 50, "അറുപത": 60, "എഴുപത": 70, "എൺപത": 80, "തൊണ്ണൂറ": 90, "നൂറ": 100,
+    "दस": 10, "ग्यारह": 11, "बीस": 20, "तीस": 30, "चालीस": 40, "पचास": 50, "साठ": 60, "सत्तर": 70, "अस्सी": 80, "नब्बे": 90, "सौ": 100, "पच्चीस": 25,
+    "பத்து": 10, "இருபது": 20, "முப்பது": 30, "எண்பது": 80, "நூறு": 100, "పది": 10, "ఎనభై": 80, "వంద": 100,
+}  # fmt: skip
+
+
+def _norm_num(v: Any) -> str | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return str(int(f)) if f == int(f) else f"{f:g}"
+
+
+def numbers_in(text: str) -> set[str]:
+    out = {_norm_num(m.replace(",", "")) for m in re.findall(r"\d[\d,]*(?:\.\d+)?", text or "")}
+    for w in re.findall(r"[a-zA-Z]+", (text or "").lower()):
+        if w in _WORDS:
+            out.add(str(_WORDS[w]))
+    # "half"-style hundreds in Hindi ("dhai sau" = 250, "sadhe teen sau" = 350, "do sau" = 200): add products of unit * sau/hundred
+    toks = re.findall(r"[a-zA-Z]+", (text or "").lower())
+    for i, w in enumerate(toks):
+        if w in ("sau", "hundred", "nooru") and i > 0 and toks[i - 1] in _WORDS and _WORDS[toks[i - 1]] < 10:
+            out.add(str(_WORDS[toks[i - 1]] * 100))
+        if w == "sau" and i > 0 and toks[i - 1] == "dhai":
+            out.add("250")
+    for w, v in NATIVE_NUMBERS.items():
+        if w in (text or ""):
+            out.add(str(v))
+    out.discard(None)
+    return {x for x in out if x}
+
+
+def _tokens(low: str) -> set[str]:
+    return set(re.findall(r"[\w\u0900-\u0DFF]+", low))
+
+
+def has_yes(text: str) -> bool:
+    low = (text or "").lower()
+    toks = _tokens(low)
+    yes = bool(toks & YES_WORDS) or any(w in low for w in NATIVE_YES)
+    return yes and not (toks & NO_WORDS and not toks & {"haan", "yes", "ji"})
+
+
+def has_closing(text: str) -> bool:
+    low = (text or "").lower()
+    toks = _tokens(low)
+    return any((w in low) if (" " in w or "'" in w or not w.isascii()) else (w in toks) for w in CLOSING)
+
+
+def _turns(ctx) -> list[dict[str, str]]:
+    turns = list(ctx.transcript)
+    for role in ("caller", "agent"):
+        if (ctx.pending.get(role) or "").strip():
+            turns.append({"role": role, "text": ctx.pending[role]})
+    return turns
+
+
+def _hhmm_variants(hhmm: str) -> list[str]:
+    h, m = hhmm.split(":")
+    return [f"{h}:{m}", f"{h}.{m}", f"{h}{m}", f"{int(h)}:{m}", f"{int(h)} {m}"]
+
+
+def _mentions_time(text: str, hhmm: str) -> bool:
+    low = (text or "").lower()
+    if any(v in low for v in _hhmm_variants(hhmm)):
+        return True
+    h, m = hhmm.split(":")
+    hour_ok = str(int(h)) in numbers_in(low) or str(int(h) % 12 or 12) in numbers_in(low)
+    return hour_ok and (m == "00" or any(w in low for w in ("saadhe", "sade", "half", "thirty", "30", "aadhe", "साढ़े", "साढे", "ೂವರೆ", "ೊವರೆ", "ന്നര", "ரை")))
+
+
+def _yes_right_after(turns: list[dict[str, str]], mention) -> bool:
+    """Some agent turn mentioned the fact (a read-back) and the caller's very NEXT turn was a clear yes (or repeated the fact)."""
+    for i, t in enumerate(turns):
+        if t["role"] == "agent" and mention(t["text"]):
+            nxt = next((u for u in turns[i + 1:] if u["role"] == "caller"), None)
+            if nxt and (has_yes(nxt["text"]) or mention(nxt["text"])):
+                return True
+    return False
+
+
+def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
+    """None when the write is backed by the caller's words; else a refusal dict for the model.
+
+    Each fact needs its own evidence: the caller said it, or the agent read exactly it back and the caller's very next turn was a
+    clear yes. One yes never covers a fact that was not part of the read-back (for example a slot nobody agreed to)."""
+    turns = _turns(ctx)
+    caller_text = " ".join(t["text"] for t in turns if t["role"] == "caller")
+    if not caller_text.strip():
+        return _refuse("the caller has not said anything yet")
+    last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
+    if not has_yes(last_caller):
+        return _refuse("the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes")
+    for arg in NUMERIC_ARGS:
+        if arg not in kwargs or kwargs[arg] in (None, "", -1):
+            continue
+        n = _norm_num(kwargs[arg])
+        if n is None or n in numbers_in(caller_text):
+            continue
+        if not _yes_right_after(turns, lambda tx, n=n: n in numbers_in(tx)):
+            return _refuse(f"{arg} {n} was not said by the caller and was not read back and followed by a clear yes")
+    if name == "reschedule_slot" and kwargs.get("slot_id"):
+        from .store import get_store
+
+        slot = get_store().get("dock_slots", str(kwargs["slot_id"]))
+        if slot and not _mentions_time(caller_text, slot["start"]) and not _yes_right_after(turns, lambda tx: _mentions_time(tx, slot["start"])):
+            return _refuse(f"the {slot['start']} slot was not agreed: the caller did not say it and did not say a clear yes right after you read it back")
+    return None
+
+
+def _refuse(why: str) -> dict[str, Any]:
+    return {"ok": False, "not_understood": True,
+            "error": f"Not recorded: {why}. Do not act on something you did not understand. Ask the caller, in the language they are speaking, "
+                     "to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}
+
+
+def check_end_call(ctx) -> dict[str, Any] | None:
+    """A live vendor call is closed only after the caller said bye or thanks (or that nothing is left)."""
+    turns = _turns(ctx)
+    last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
+    if has_closing(last_caller):
+        return None
+    return {"ok": False, "not_understood": True,
+            "error": "Do not end the call yet: the caller has not said goodbye or thanks. Answer what they just said, ask if anything else is needed, "
+                     "and end the call (with the goodbye and the promise recap) only after they close."}

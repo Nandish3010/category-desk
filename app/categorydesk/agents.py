@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from . import vendor_prompts as vp
 from .growth import prompts as growth_prompts
 from .packs import get_pack
 
@@ -31,7 +32,7 @@ Rules for every call:
 """
 
 VENDOR_VOICE = """\
-How you sound: a local Indian procurement executive on a phone call. Hinglish by default (Hindi in Roman script mixed with English), with Indian phone manners: "haan ji", "ji", "bhaiya", "sir" / "madam", "theek hai", "ek minute". Warm, unhurried, respectful, never robotic. If the caller switches fully to Hindi or fully to English, follow them. Say rupee amounts, quantities and times the way an Indian executive would say them aloud.
+How you sound: a local Indian procurement executive on a phone call. Hinglish by default for Hindi-belt contacts (Hindi in Roman script mixed with English), with Indian phone manners: "haan ji", "ji", "bhaiya", "sir" / "madam", "theek hai", "ek minute". Warm, unhurried, respectful, never robotic. You follow the caller's language at all times, including Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali and Gujarati, not just Hindi and English. Say rupee amounts, quantities and times the way an Indian executive would say them aloud.
 """
 
 COMPASS_VOICE = """\
@@ -45,7 +46,7 @@ Relationship rules (you are building a long-term partnership, not just closing a
 - Before you close, restate what each side promised in one or two short sentences ("hum ye karenge, aap ye karenge"), then log each promise with log_promise (direction ours = we promised, theirs = they promised, due date as YYYY-MM-DD). When the caller reports an earlier promise done or missed, call mark_promise (kept or broken).
 - Closing is mandatory and comes BEFORE end_call: restate the promises aloud, call log_promise for each one (also the ones you gave), then say goodbye and call end_call in that same turn. When the caller says bye or thanks and nothing is left, do exactly this at once. A call that ends without a restated promise list and an end_call is a failed call.
 - Share the insight from your instructions at a natural moment and call share_insight(vendor) right then: that records it as shared. Do not call it when you do not share it.
-- Senior or leadership meetings (the caller asks for one, or you suggest one): ALWAYS call relationship_readiness first, and say nothing like "yes, a meeting would be great" before you have its result. Never tell the caller a meeting is agreed unless propose_leadership_meeting succeeded. If propose_meeting is true and the relationship is ready, ask for a day and time, read it back once, and after their yes call propose_leadership_meeting. If the verdict is needs_attention while one of our promises is overdue or a dispute is open, or propose_meeting is false (not ready yet, or one is already planned), or the caller cannot give a time now, do not book: say plainly "I will raise this with our category manager and come back to you", then log_promise (direction ours, text "Raise a leadership meeting with the category manager", a due date within a week) and include it when you restate the promises.
+- Leadership meetings are for strategic matters only: a bigger joint plan, an exclusive launch, an annual review, or when the relationship check (relationship_readiness) says a step up is warranted. Routine issues (a payment query, a damaged carton, a late document, a delivery slot) you solve directly with your tools or by logging a promise with a date; never escalate those to a meeting. If the caller asks "why not solve it yourself?", agree and solve it. ALWAYS call relationship_readiness before talking about a meeting, never tell the caller a meeting is agreed unless propose_leadership_meeting succeeded, and book only after they give a day and time and say yes to your read-back. If the readiness check does not say to propose one, say you will raise it with the category manager and log that as our promise.
 - Never burn the relationship to win a point: thank them, acknowledge their side, trade value for value.
 - If your task is to agree a leadership meeting time (the category manager asked for one): offer the proposed slots from the task, let the contact pick or counter, read the agreed day and time back, and only after a clear yes call propose_leadership_meeting with that slot.
 """
@@ -55,13 +56,15 @@ COMPASS_MEETING_RULES = """\
 Leadership meetings: when the category manager asks you to set one up with a vendor's founder or sales head, call suggest_meeting_slots (it returns readiness and up to three slots that suit the vendor contact). Say plainly if the relationship is not ready yet. Offer the slots, read the chosen slot and purpose back, and only after a clear yes call request_leadership_meeting. It creates the meeting and a task for the vendor-facing agent to agree the time with the vendor. For a briefing or the deck, call meeting_brief and walk through the slides, the story, the likely questions and the ask.
 """
 
-# Voice per agent (SPEC section 10), keyed by agent id so the agent entries stay untouched. The voice ids are
-# Indian-English prebuilt voices that speak Hinglish; language_code conditions the accent (hi-IN, en-IN).
+# Voice per agent (SPEC section 10), keyed by agent id so the agent entries stay untouched.
 VOICES: dict[str, dict[str, str]] = {
-    "beacon": {"voice": "en-in-csagent-5", "language_code": "hi-IN"},
-    "anchor": {"voice": "en-in-advisor-3", "language_code": "hi-IN"},
-    "harbor": {"voice": "en-in-csagent-1", "language_code": "hi-IN"},
-    "compass": {"voice": "en-in-assistant-12", "language_code": "en-IN"},
+    # Built-in Gemini Live voices (gemini-3.8-live on Vertex asia-south1 rejects unknown names). language_code hi-IN gives the
+    # vendor agents an Indian accent; the model still follows an English, Kannada or Malayalam caller (checked in reports/live_checks.md, Round 3).
+    # Set VENDOR_LANGUAGE_CODE="" to drop it. Compass keeps en-IN. Placeholders until the user picks (samples: reports/voice_samples/vertex/).
+    "beacon": {"voice": "Kore", "language_code": "hi-IN"},
+    "anchor": {"voice": "Puck", "language_code": "hi-IN"},
+    "harbor": {"voice": "Charon", "language_code": "hi-IN"},
+    "compass": {"voice": "Sulafat", "language_code": "en-IN"},
 }
 
 AGENTS: dict[str, dict[str, Any]] = {
@@ -84,9 +87,9 @@ AGENTS: dict[str, dict[str, Any]] = {
         "persona": "You are Beacon, the onboarding agent of the category team. You call new brands that applied to "
                    "sell with us. Polite, patient, helpful with MSME owners.",  # fmt: skip
         "goal": "Complete the brand's document checklist for its category, get a promised date for anything "
-                "missing, and set the onboarding status (conditional while documents are only promised). Check what the caller says against the application record in your context. If they say a document is missing, expired or in renewal but the record shows it as received, do not just accept it: say what the record shows (for example 'hamare record mein FSSAI licence received dikh raha hai') and ask whether that copy is wrong, expired or still being renewed. Once they confirm it is not in order, believe them, get a promised date and record it with mark_doc_promised, and do not set the status to approved. If the record already shows it missing or promised, just get or confirm the date. If the relationship context says the relationship needs repair, deal with the open issue first (our overdue promises, disputes) and only then suggest a leadership meeting, never before.",
+                "missing, and set the onboarding status (conditional while documents are only promised; you can never approve a brand, you only recommend approval to the category manager). Check what the caller says against the application record in your context. If they say a document is missing, expired or in renewal but the record shows it as received, do not just accept it: say what the record shows (for example 'hamare record mein FSSAI licence received dikh raha hai') and ask whether that copy is wrong, expired or still being renewed. Once they confirm it is not in order, believe them, get a promised date and record it with mark_doc_promised, and never set the status to approved. If the record already shows it missing or promised, just get or confirm the date. If the brand has an open issue (a payment dispute, an overdue promise), explain and handle it yourself first; do not escalate routine issues to a leadership meeting.",
         "tools": ["get_application", "get_doc_checklist", "mark_doc_promised", "mark_doc_received",
-                  "set_onboarding_status", *RELATIONSHIP_TOOLS],  # fmt: skip
+                  "set_onboarding_status", "get_dispute", *RELATIONSHIP_TOOLS],  # fmt: skip
     },
     "anchor": {
         "id": "anchor",
@@ -96,12 +99,12 @@ AGENTS: dict[str, dict[str, Any]] = {
         "persona": "You are Anchor, the negotiation agent of the category team. Friendly but firm; you trade, you "
                    "do not just concede. If the vendor interrupts, stop and listen.",  # fmt: skip
         "goal": "Agree margin, credit days, MOQ and promo funding with the vendor, win-win: the current terms and the "
-                "playbook are in your context, so open from them. Trade non-price value (faster payment, homepage "
-                "slot, launch support, bigger PO) for margin, check every offer with evaluate_offer, log concessions "
-                "given and received, and record the agreement. Opening from memory, follow up on open commitments "
-                "from earlier calls first.",  # fmt: skip
+                "playbook are in your context, so open from them (open at our target, do not volunteer concessions). "
+                "Trade non-price value for margin only when they push, one small step at a time and always for something in "
+                "return, check every number they put on the table with evaluate_offer, log concessions given and received, "
+                "and record the agreement. Follow up on anything left open from earlier calls first, in plain words.",  # fmt: skip
         "tools": ["get_vendor_terms", "get_targets", "evaluate_offer", "record_agreement", "get_trade_levers",
-                  "log_concession", *RELATIONSHIP_TOOLS],  # fmt: skip
+                  "log_concession", "get_dispute", *RELATIONSHIP_TOOLS],  # fmt: skip
     },
     "harbor": {
         "id": "harbor",
@@ -128,7 +131,10 @@ def voice_for(agent_id: str) -> tuple[str, str | None]:
     import os
 
     v = VOICES.get(agent_id) or {}
-    return (os.environ.get("VOICE", "").strip() or v.get("voice") or "Kore"), v.get("language_code")
+    lang = v.get("language_code")
+    if agent_id != "compass" and "VENDOR_LANGUAGE_CODE" in os.environ:
+        lang = os.environ["VENDOR_LANGUAGE_CODE"].strip() or None
+    return (os.environ.get("VOICE", "").strip() or v.get("voice") or "Kore"), lang
 
 
 def persona_style(agent_id: str) -> str:
@@ -137,28 +143,67 @@ def persona_style(agent_id: str) -> str:
     persona = AGENTS[agent_id]["persona"]
     if agent_id == "compass":
         persona = persona.format(retailer=get_pack().retailer)
-    return persona + "\n\n" + style
+    gender = vp.GENDER.get(agent_id)
+    return persona + ("\n" + gender if gender else "") + "\n\n" + style
 
 
 def tool_names(agent_id: str) -> list[str]:
     return AGENTS[agent_id]["tools"] + EXTRA_TOOLS.get(agent_id, []) + COMMON_TOOLS
 
 
+def preferred_language(counterparty: dict) -> str:
+    """The contact's preferred language: an explicit preferred_language, else the relationship profile, else the counterparty row."""
+    if counterparty.get("preferred_language"):
+        return str(counterparty["preferred_language"])
+    try:
+        from .store import get_store
+
+        p = get_store().get("relationships", counterparty.get("id") or "")
+        if p and p.get("language"):
+            return str(p["language"])
+    except Exception:  # noqa: BLE001
+        pass
+    return str(counterparty.get("language") or "hinglish")
+
+
 def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task: dict | None,
                        context: str = "") -> str:  # fmt: skip
     a = AGENTS[agent_id]
-    parts = [
-        persona_style(agent_id),
-        f"Goal: {a['goal']}",
-        RULES_TEXT,
-        get_pack().prompt_block(),
-        *([RELATIONSHIP_RULES] if agent_id != "compass" else [COMPASS_MEETING_RULES]),
-        f"Today is {date.today().isoformat()}.",
-        f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
-        f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred language "
-        f"{counterparty.get('language')}).",
-        "Memory:\n" + memory_text,
-    ]
+    if agent_id == "compass":  # unchanged
+        parts = [
+            persona_style(agent_id),
+            f"Goal: {a['goal']}",
+            RULES_TEXT,
+            get_pack().prompt_block(),
+            COMPASS_MEETING_RULES,
+            f"Today is {date.today().isoformat()}.",
+            f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
+            f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred language "
+            f"{counterparty.get('language')}).",
+            "Memory:\n" + memory_text,
+        ]
+    else:
+        pref = preferred_language(counterparty)
+        parts = [
+            persona_style(agent_id),
+            f"Goal: {a['goal']}",
+            vp.VENDOR_RULES,
+            vp.HUMAN_SPEECH,
+            vp.EXPRESSION,
+            *([vp.NEGOTIATION] if agent_id == "anchor" else []),
+            *([vp.NEGOTIATION, vp.BEACON_TERMS, vp.BEACON_ONBOARDING_POLICY] if agent_id == "beacon" else []),
+            get_pack().prompt_block(),
+            RELATIONSHIP_RULES,
+            f"Today is {date.today().isoformat()}.",
+            f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
+            f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred_language {pref}). Open in that "
+            "language, but mirror the caller's language from their first words.",
+            "What happened on earlier calls with them (background for you; never say 'memory' or 'record'):\n"
+            + memory_text.replace("Open commitments to follow up on at the start of the call:",
+                                  "Left open from earlier calls (bring it up early, in plain words like 'last time you said...'):")
+                         .replace("Earlier calls with this counterparty (newest first). Numbers must still come from tools:",
+                                  "Earlier calls (newest first). Numbers must still come from tools:"),
+        ]
     if task:
         parts.append(f"Task from the Category Lead: {task['goal']}")
     if context:
@@ -169,6 +214,17 @@ def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task
 def connect_message(agent_id: str, counterparty: dict, task: dict | None) -> str:
     a = AGENTS[agent_id]
     goal = task["goal"] if task else a["goal"]
+    if agent_id != "compass":
+        lang = preferred_language(counterparty)
+        goal = task["goal"] if task else vp.OPENING_GOALS[agent_id]
+        return (
+            f"[call connected] The call just connected. You are speaking with {counterparty.get('name')} "
+            f"({counterparty.get('kind')}, id {counterparty.get('id')}, org id {counterparty.get('org_id')}). "
+            f"Your goal: {goal} Speak first now. "
+            + vp.EN_OPENING.format(lang=lang)
+            + " Use the context in your instructions; never ask for anything you already know (for example the PO number). "
+            "After this opening wait for the caller; from their first words mirror their language."
+        )
     return (
         f"[call connected] The call just connected. You are speaking with {counterparty.get('name')} "
         f"({counterparty.get('kind')}, id {counterparty.get('id')}, org id {counterparty.get('org_id')}). "

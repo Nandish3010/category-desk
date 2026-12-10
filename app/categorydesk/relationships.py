@@ -669,13 +669,12 @@ def _merge_presentation(model_p: dict[str, Any] | None, facts: dict[str, Any]) -
 def write_brief(facts: dict[str, Any]) -> dict[str, Any]:
     """Gemini text model writes the brief from the Python facts; falls back to the deterministic brief offline."""
     s = config.get_settings()
-    if s.mode != "live" or not s.api_key:
+    if s.mode != "live" or not s.live_ready:
         return {**mock_brief(facts), "source": "template"}
     try:
-        from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=s.api_key)
+        client = config.genai_client()
         prompt = (
             "You prepare a one-page brief for our category head before a leadership meeting with a vendor's senior "
             "management. Use ONLY the facts below; never invent a number. Include 'how_to_impress': the 3 numbers that "

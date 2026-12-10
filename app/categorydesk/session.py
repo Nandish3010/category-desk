@@ -24,6 +24,8 @@ class CallContext:
     transcript: list[dict[str, str]] = field(default_factory=list)
     ended: bool = False
     end_summary: str = ""
+    require_evidence: bool = False  # live vendor calls: a write must be backed by the caller's own words (see grounding.py)
+    pending: dict[str, str] = field(default_factory=lambda: {"caller": "", "agent": ""})  # transcript text of the turn in progress
 
 
 def make_ctx(agent: str = "harbor", counterparty_id: str = "DRV-07", call_id: str = "CALL-TEST") -> CallContext:
@@ -90,6 +92,7 @@ class Transcriber:
         if not text:
             return
         self.cur[role] += text
+        self.ctx.pending[role] = self.cur[role]
         await self._emit(role, False)
 
     async def finish(self, role: str) -> None:
@@ -98,6 +101,7 @@ class Transcriber:
             self.ctx.transcript.append({"role": role, "text": self.cur[role]})
             await self._emit(role, True)
         self.cur[role] = ""
+        self.ctx.pending[role] = ""
 
     async def finish_all(self) -> None:
         await self.finish("caller")

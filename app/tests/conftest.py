@@ -4,6 +4,7 @@ os.environ["MODE"] = "mock"
 os.environ["GEMINI_API_KEY"] = ""
 os.environ.pop("DEMO_PASSCODE", None)
 os.environ.pop("STORE", None)
+os.environ["DEMO_HISTORY"] = "0"  # seed without the demo call history (activity_seed); test_overview turns it on
 
 import pytest  # noqa: E402
 

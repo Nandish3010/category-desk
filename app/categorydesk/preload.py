@@ -84,9 +84,12 @@ def anchor_context(cp: dict) -> str:
         "- Latest offers: " + "; ".join(f"{o['by']}: {o['margin_pct']}% / {o['credit_days']}d / MOQ {o['moq_units']} / promo {o['promo_funding_pct']}%" for o in offers),
         f"- Playbook: margin target {neg['margin_target_pct']}%, floor {neg['margin_floor_pct']}%, max credit {neg['max_credit_days']} days, MOQ ceiling "
         f"{neg['moq_ceiling_units']}, promo funding target {neg['promo_funding_target_pct']}%. Gap to target margin: {gap} points.",
-        "Win-win: do not just push on price. Trade non-price value for margin, one lever at a time, and ask for margin in return: " + levers + ". "
-        "Call get_trade_levers(vendor, margin_pct) for a sized package. Log what each side gives with log_concession. Always run "
-        "evaluate_offer before agreeing. Never burn the relationship to win a point; thank them for each yes.",
+        f"- Your opening ask: margin {neg['margin_target_pct']}% with the payment days as they are today. Put THAT on the table first (not the current terms), after a short warm-up and once they are ready to talk.",
+        "How to negotiate: open at our margin target and at the current credit days, and do not volunteer any of the following. Trade ONLY when they push, "
+        "one small item at a time, and always ask for margin in return: " + levers + ". Never say the floor, the target or these numbers as 'playbook'; "
+        "say 'our policy allows up to' only for the payment days. Run evaluate_offer on every number they put on the table and follow its next_move "
+        "(never accept their first counter). Log what each side gives with log_concession; use get_trade_levers only when you must give something. "
+        "Never burn the relationship to win a point; thank them for each yes. The closing recap comes only from the recorded agreement.",
     ]
     return "\n".join(lines)
 
@@ -104,9 +107,12 @@ def beacon_context(cp: dict) -> str:
         return ""
     need = rules.mandatory_docs(app["category"])
     states = {d: rules.doc_state(app["docs"].get(d)) for d in need}
-    return ("Application (current; do not call get_application / get_doc_checklist just to read this):\n"
-            f"- {app['brand']} ({app['category']}), status {app['status']}. Mandatory documents: "
-            + ", ".join(f"{d.replace('_', ' ')}={s}" for d, s in states.items()) + ".")  # fmt: skip
+    out = ("Application (current; do not call get_application / get_doc_checklist just to read this):\n"
+           f"- {app['brand']} ({app['category']}), status {app['status']}. Mandatory documents: "
+           + ", ".join(f"{d.replace('_', ' ')}={s}" for d, s in states.items()) + ".")  # fmt: skip
+    v = next((x for x in st.find("vendors") if x["name"].lower() == app["brand"].lower()), None)
+    dsp = beacon.dispute_context(v["id"]) if v else ""
+    return out + ("\n" + dsp if dsp else "")
 
 
 def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
@@ -125,12 +131,13 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
                          "The moment you share it, call share_insight(vendor) once: that records it as shared.")
         parts.append(f"Then ask them for one insight back, naturally: {rel.TAG_ASKS[tag]}. When they answer, save it with log_vendor_insight (tag {tag}).")
         r = rel.readiness(vid, st)
-        if r.get("ok") and r["propose_meeting"]:
-            why = " ".join(r["reasons"])
-            parts.append("Leadership meeting: " + (
-                f"this relationship is READY for a step up ({why}) " if r["verdict"] == "ready" else f"this relationship needs repair ({why}) ")
-                + "Late in the call, if it is going well, suggest a meeting between their founder or sales head and our category head. Get a day and time "
-                  "from the contact, read it back, and only after their yes call propose_leadership_meeting.")  # fmt: skip
+        if r.get("ok") and r["propose_meeting"] and r["verdict"] == "ready":
+            parts.append("Leadership meeting: this relationship is READY for a step up (" + " ".join(r["reasons"]) + ") If it fits naturally late in the call, "
+                         "you may suggest a STRATEGIC meeting (a joint plan, exclusive launch or annual review). Call relationship_readiness first, get a day "
+                         "and time, read it back, and only after their yes call propose_leadership_meeting.")  # fmt: skip
+        else:
+            parts.append("Leadership meeting: do not suggest one. Routine issues (payments, damaged goods, late documents, slots) you solve yourself "
+                         "or log as a promise with a date. Only if the caller asks for a senior meeting, call relationship_readiness first.")
     return "\n".join(p for p in parts if p)
 
 

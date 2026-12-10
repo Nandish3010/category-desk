@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generated": "2026-12-10 21:38",
+    "generated": "2026-12-11 00:20",
     "model_live": "gemini-3.8-live",
     "with_task": true
   },
@@ -8,89 +8,43 @@
     "clean": {
       "calls": 3,
       "turns": 12,
-      "latency_p50_ms": 2292,
-      "latency_p90_ms": 3294,
-      "latency_max_ms": 3806,
-      "latency_p50_excl_bargein_ms": 2292,
+      "latency_p50_ms": 1516,
+      "latency_p90_ms": 1675,
+      "latency_max_ms": 1683,
+      "latency_p50_excl_bargein_ms": 1485,
       "no_response_turns": 0,
-      "server_latency_p50_ms": 2155,
+      "server_latency_p50_ms": 442,
       "task_success": "3/3",
       "resched_ok": "3/3",
       "short_approval_ok": "3/3",
-      "tool_calls_avg": 6.3,
+      "tool_calls_avg": 3.7,
       "barge_in_clear_ms": [
-        884
+        326
       ],
       "barge_in_attempts": 1,
       "spurious_clears_per_call": 0.0,
       "key_numbers_heard_avg": 3.0,
-      "heard_similarity_avg": 0.65,
-      "errors": 0
-    },
-    "15": {
-      "calls": 3,
-      "turns": 12,
-      "latency_p50_ms": 2284,
-      "latency_p90_ms": 2840,
-      "latency_max_ms": 3882,
-      "latency_p50_excl_bargein_ms": 2255,
-      "no_response_turns": 0,
-      "server_latency_p50_ms": 11,
-      "task_success": "3/3",
-      "resched_ok": "3/3",
-      "short_approval_ok": "3/3",
-      "tool_calls_avg": 6.7,
-      "barge_in_clear_ms": [
-        345
-      ],
-      "barge_in_attempts": 1,
-      "spurious_clears_per_call": 0.3,
-      "key_numbers_heard_avg": 3.0,
-      "heard_similarity_avg": 0.61,
+      "heard_similarity_avg": 0.79,
       "errors": 0
     },
     "10": {
       "calls": 3,
       "turns": 12,
-      "latency_p50_ms": 1993,
-      "latency_p90_ms": 2947,
-      "latency_max_ms": 3899,
-      "latency_p50_excl_bargein_ms": 2080,
+      "latency_p50_ms": 987,
+      "latency_p90_ms": 1813,
+      "latency_max_ms": 2260,
+      "latency_p50_excl_bargein_ms": 1019,
       "no_response_turns": 0,
-      "server_latency_p50_ms": 10,
-      "task_success": "1/3",
-      "resched_ok": "3/3",
-      "short_approval_ok": "1/3",
-      "tool_calls_avg": 5.7,
-      "barge_in_clear_ms": [
-        226
-      ],
-      "barge_in_attempts": 1,
-      "spurious_clears_per_call": 0.3,
-      "key_numbers_heard_avg": 3.0,
-      "heard_similarity_avg": 0.37,
-      "errors": 0
-    },
-    "5": {
-      "calls": 3,
-      "turns": 12,
-      "latency_p50_ms": 2656,
-      "latency_p90_ms": 3012,
-      "latency_max_ms": 3572,
-      "latency_p50_excl_bargein_ms": 2662,
-      "no_response_turns": 0,
-      "server_latency_p50_ms": 10,
+      "server_latency_p50_ms": 28,
       "task_success": "3/3",
       "resched_ok": "3/3",
       "short_approval_ok": "3/3",
-      "tool_calls_avg": 6.3,
-      "barge_in_clear_ms": [
-        518
-      ],
+      "tool_calls_avg": 3.3,
+      "barge_in_clear_ms": [],
       "barge_in_attempts": 1,
-      "spurious_clears_per_call": 1.0,
-      "key_numbers_heard_avg": 2.0,
-      "heard_similarity_avg": 0.33,
+      "spurious_clears_per_call": 0.3,
+      "key_numbers_heard_avg": 3.0,
+      "heard_similarity_avg": 0.8,
       "errors": 0
     }
   },
@@ -101,939 +55,41 @@
           "line": "L1",
           "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
           "barge_in": false,
-          "latency_ms": 2032,
-          "tool_calls": 2
+          "latency_ms": 1547,
+          "tool_calls": 0
         },
         {
           "line": "L2",
           "ref": "Haan, 11:30 kar do",
           "barge_in": false,
-          "latency_ms": 2442,
+          "latency_ms": 1485,
           "tool_calls": 1
         },
         {
           "line": "L3",
           "ref": "Aur gaadi mein sirf 80 carton hain",
           "barge_in": false,
-          "latency_ms": 2293,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2297,
-          "tool_calls": 2
-        }
-      ],
-      "total_clears": 0,
-      "frames_sent": 3379,
-      "greeting_ms": 2678,
-      "clears_t": [],
-      "agent_audio_s": 41.7,
-      "level": "clean",
-      "run": 1,
-      "noise": "none",
-      "barge_in_run": false,
-      "duration_s": 67.6,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        2155,
-        2499,
-        2431,
-        2394
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "flag_short_shipment",
-        "flag_short_shipment",
-        "notify_warehouse",
-        "end_call"
-      ],
-      "errors": [],
-      "heard": [
-        "Ramesh bol raha hun. Traffic mein phansa hun. 11:00 baje tak pahunchunga.",
-        "हां। 11:30 कर दो।",
-        "गाड़ी में सिर्फ 80 कार्टन है।",
-        "हा, सही है।"
-      ],
-      "agent_said": [
-        "Hello Ramesh ji, main Harbor se bol raha hoon. Kal ke PawPure order ke baare mein baat karni thi. Kya aap abhi time par hain aur kal subah das baje tak pahunch jayenge?",
-        "Koi baat nahi, Ramesh ji. Kal subah gyarah baje ke baad hamare paas gyarah-tees baje ka slot khali hai. Kya main ise aapke liye schedule kar do?",
-        "Theek hai, main aapka slot kal subah gyarah-tees baje ke liye update kar raha hoon.",
-        "Main abhi aapke order ke liye assi carton darj kar raha hoon. Kya yeh sahi hai?",
-        "Shortage limit das percent se zyada hone ke karan iske liye manager ki mazoori chahiye. Main warehouse lead ko bhi update kar deta hoon.",
-        "Sab ho gaya hai. Aapki delivery kal gyarah-tees baje schedule kar di gayi hai aur manager ki approval chahiye. Dhanyawad, Ramesh ji!"
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 2905,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 3806,
-          "tool_calls": 2
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1331,
+          "latency_ms": 1034,
           "tool_calls": 0
         },
         {
           "line": "L4",
           "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2259,
-          "tool_calls": 1
-        }
-      ],
-      "total_clears": 0,
-      "frames_sent": 3871,
-      "greeting_ms": 3053,
-      "clears_t": [],
-      "agent_audio_s": 33.8,
-      "level": "clean",
-      "run": 2,
-      "noise": "none",
-      "barge_in_run": false,
-      "duration_s": 77.5,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        3061,
-        3864,
-        1467,
-        2357
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "notify_warehouse",
-        "flag_short_shipment"
-      ],
-      "errors": [],
-      "heard": [
-        "Ramesh bol raha hun. Traffic mein phansa hun. 11:00 baje tak pahunchunga.",
-        "हां। 11:30 कर दो।",
-        "गाड़ी में सिर्फ 80 का टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Hello Ramesh ji, main Harbor se baat kar raha hoon. Aapka PawPure ka order, jo kal subah das baje aana hai, kya aap wahi leke aa rahe hain? Aur kya quantity ek sau cartons hi hai?",
-        "Ramesh ji, koi baat nahi. Agla slot gyarah bajke tees minute par khali hai. Kya hum aapka delivery time gyarah-tees kar dein?",
-        "Thik hai Ramesh ji. Maine apka delivery time gyarah-tees baje schedule kar diya hai. Dhanyavad aur safe drive karein!",
-        "Kya main yeh mark kar doon ki aapke paas sirf assi cartons aa rahe hain?",
-        "Yeh shortfall shortage limit ten percent se zyada hai, isliye iske liye category manager ka approval chahiye."
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": true,
-          "latency_ms": 3337,
-          "barge_clear_ms": 884,
-          "agent_audio_after_clear_ms": null,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2292,
-          "tool_calls": 2
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1577,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2281,
-          "tool_calls": 2
-        }
-      ],
-      "total_clears": 1,
-      "frames_sent": 2623,
-      "greeting_ms": 2461,
-      "clears_t": [
-        4.56
-      ],
-      "agent_audio_s": 27.8,
-      "level": "clean",
-      "run": 3,
-      "noise": "none",
-      "barge_in_run": true,
-      "duration_s": 52.5,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        15,
-        1,
-        15,
-        8,
-        18,
-        6,
-        14,
-        3493,
-        2349,
-        1715,
-        2378
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "notify_warehouse",
-        "flag_short_shipment",
-        "flag_short_shipment",
-        "end_call"
-      ],
-      "errors": [],
-      "heard": [
-        "Ramesh bol raha hun. Traffic mein phansa hun. 11:00 baje tak pahunchunga.",
-        "11:30 कर दो।",
-        "गाड़ी में सिर्फ 80 का डालना है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Namaste Ramesh ji, main Harbor se baat kar raha hoon. Kal ke PawPure order ke liye aapka slot kal subah das baje ka hai, toh kya kal aap time par pahunch jaayenge?",
-        "Theek hai Ramesh ji. Kya aap 100 cartons kal subah 11:30 baje pahuncha sakte hain?",
-        "Dhanyavad Ramesh ji. Maine kal 11:30 baje ka slot pakka kar diya hai.",
-        "Kya main record karoon ki gaadi mein sirf 80 cartons hain?",
-        "Ramesh ji, short shipment 10% limit se zyada hai, isliye manager ki manjoori lagegi."
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 2853,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2142,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1846,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2195,
-          "tool_calls": 2
-        }
-      ],
-      "total_clears": 0,
-      "frames_sent": 3103,
-      "greeting_ms": 2919,
-      "clears_t": [],
-      "agent_audio_s": 36.6,
-      "level": "15",
-      "run": 1,
-      "noise": "road",
-      "barge_in_run": false,
-      "duration_s": 62.1,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        14,
-        3,
-        6,
-        0,
-        16,
-        14,
-        13,
-        2525,
-        2,
-        3,
-        2176,
-        1964,
-        17,
-        5,
-        6,
-        7,
-        9,
-        1,
-        9,
-        18,
-        7,
-        8,
-        19,
-        6,
-        1652,
-        4200
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "flag_short_shipment",
-        "flag_short_shipment",
-        "notify_warehouse"
-      ],
-      "errors": [],
-      "heard": [
-        "Ravi Ramesh bol raha hun. 11:00 baje tak pahunchunga.",
-        "11:30 कर दो।",
-        "और गाड़ी में सिर्फ 80 कार्टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Halo Ramesh ji, main Harbor se baat kar raha hoon. Kya aapka PawPure order, jo 100 cartons ka hai, kal subah 10 baje dock par pahunch jayega?",
-        "Thik hai Ramesh ji. Kya hum aapka slot kal subah 11:30 baje ke liye reschedule karein?",
-        "Ab aapka slot kal subah 11:30 baje ke liye confirm ho gaya hai. Kya aap 100 cartons hi deliver kar rahe hain?",
-        "Toh aap kal 80 cartons deliver kar rahe hain. Main ise flag kar raha hoon, kya yeh sahi hai?",
-        "Yeh shortfall category manager ke approval ke liye bheja gaya hai, kyunki yeh shortage limit ke baahar hai. Main warehouse ko notify kar raha hoon.",
-        "Warehouse ko notify kar diya gaya hai aur aapka slot reschedule ho gaya hai. Shukriya Ramesh ji!"
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 2364,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 1787,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1345,
-          "tool_calls": 0
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 3882,
-          "tool_calls": 4
-        }
-      ],
-      "total_clears": 1,
-      "frames_sent": 3623,
-      "greeting_ms": 3647,
-      "clears_t": [
-        34.88
-      ],
-      "agent_audio_s": 36.2,
-      "level": "15",
-      "run": 2,
-      "noise": "dock",
-      "barge_in_run": false,
-      "duration_s": 72.5,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        3,
-        14,
-        17,
-        10,
-        1,
-        7,
-        4,
-        12,
-        23,
-        861,
-        8,
-        4,
-        14,
-        9,
-        13,
-        11,
-        19,
-        35,
-        5,
-        2,
-        15,
-        175,
-        17,
-        9,
-        91,
-        282,
-        4,
-        7,
-        8,
-        9,
-        9,
-        74,
-        22,
-        7,
-        1038
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "reschedule_slot",
-        "update_dispatch",
-        "flag_short_shipment",
-        "notify_warehouse"
-      ],
-      "errors": [],
-      "heard": [
-        "Moriya Ramesh bol raha hun. Traffic mein fansa hun. 11:00 baje tak pahunchunga.",
-        "11:30 कर दो।",
-        "और गाड़ी में सिर्फ 80 कार्टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Namaste Ramesh ji, main Harbor se bol raha hoon. Kal PawPure ke order ke liye slot subah das baje ka hai, kya aap sahi samay par pahunch jayenge?",
-        "Koi baat nahi Ramesh ji. Agla khali slot subah gyaarah bajkar tees minute par hai. Kya main ise book kar doon?",
-        "Theek hai Ramesh ji, main aapka slot gyaarah bajkar tees minute par pakka kar raha hoon.",
-        "Theek hai, toh main slot gyaarah bajkar tees minute par aur quantity assi carton par confirm kar raha hoon?",
-        "Aapka slot gyaarah bajkar tees minute par set ho gaya hai. Assi cartons ka shortage limit das percent se zyada hone ke karan, ise category manager ke approval ke liye bhej diya gaya hai. Shukriya!"
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": true,
-          "latency_ms": 2722,
-          "barge_clear_ms": 345,
-          "agent_audio_after_clear_ms": null,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2312,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 2591,
-          "tool_calls": 2
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2255,
-          "tool_calls": 2
-        }
-      ],
-      "total_clears": 1,
-      "frames_sent": 3081,
-      "greeting_ms": 3562,
-      "clears_t": [
-        5.13
-      ],
-      "agent_audio_s": 39.8,
-      "level": "15",
-      "run": 3,
-      "noise": "mixed",
-      "barge_in_run": true,
-      "duration_s": 61.7,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        18,
-        7,
-        6,
-        8,
-        128,
-        13,
-        1,
-        13,
-        13,
-        7,
-        8,
-        108,
-        0,
-        7,
-        18,
-        9,
-        20,
-        18,
-        36,
-        9,
-        4,
-        13,
-        3,
-        13,
-        10,
-        41,
-        20,
-        10,
-        8,
-        6,
-        11,
-        18,
-        80,
-        631,
-        240
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "reschedule_slot",
-        "flag_short_shipment",
-        "flag_short_shipment",
-        "notify_warehouse"
-      ],
-      "errors": [],
-      "heard": [
-        "Ravi, Ramesh bol raha hun. Traffic mein phansa hun. 11:00 baje tak pahunchunga.",
-        "11:30 कर दो।",
-        "गाड़ी में सिर्फ 80 कार्टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Namaste Ramesh bhai, main Harbor se baat kar raha hoon. Aapka PawPure ka jo order hai, uske liye call kiya hai. Kya aap kal subah das baje pahunch rahe hain?",
-        "Koi baat nahi Ramesh bhai. Aapka 11:30 baje ka slot khali hai, waha reschedule kar do?",
-        "Theek hai, main aapka PawPure ka order kal 11:30 baje reschedule kar raha hoon, confirm hai?",
-        "Theek hai, main update kar deta hoon. Aapne 80 cartons dispatch kiye hain, confirmation hai?",
-        "Isme shortage limit 10 percent se zyada hai, toh manager ka approval chahiye. Main warehouse ko slot aur quantity ki update de deta hoon.",
-        "Main warehouse ko bata raha hoon ki slot 11:30 baje ka hai aur aap 80 cartons la rahe hain, confirm hai?"
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 1858,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2083,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1906,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2138,
-          "tool_calls": 3
-        }
-      ],
-      "total_clears": 1,
-      "frames_sent": 3607,
-      "greeting_ms": 2535,
-      "clears_t": [
-        15.41
-      ],
-      "agent_audio_s": 34.8,
-      "level": "10",
-      "run": 1,
-      "noise": "road",
-      "barge_in_run": false,
-      "duration_s": 72.2,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": false,
-        "success": false
-      },
-      "server_latency_ms": [
-        331,
-        1,
-        7,
-        1,
-        8,
-        4,
-        1,
-        17,
-        9,
-        0,
-        8,
-        2,
-        5,
-        15,
-        10,
-        20,
-        5,
-        759,
-        243,
-        15,
-        14,
-        1,
-        8,
-        7,
-        12,
-        1,
-        41,
-        102
-      ],
-      "tools": [
-        "get_po",
-        "update_dispatch",
-        "get_free_slots",
-        "reschedule_slot",
-        "update_dispatch",
-        "reschedule_slot",
-        "notify_warehouse"
-      ],
-      "errors": [],
-      "heard": [
-        "No, via",
-        "Lastschrift muss raus.",
-        "11:30 कर दो।",
-        "गाड़ी में से 80 कार्टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Namaste Ramesh ji, main Harbor bol rahi hoon category team se. Aapka jo PawPure ka order hai, kya hum uska quantity aur kal ka time confirm kar sakte hain?",
-        "Ramesh ji, kya aap kal morning 10:00 baje",
-        "Kya aapka order sau cartons ka hai aur aap kal subah das baje pahunchenge?",
-        "Theek hai Ramesh ji, kya main aapka slot kal subah gayarah tees baje schedule kar doon?",
-        "Kya main aapka slot kal subah gayarah-tees baje aur quantity assi cartons confirm karoon?",
-        "Bahut badhiya, Ramesh ji. Maine aapka slot kal subah gayarah-tees baje aur quantity assi cartons confirm kar di hai."
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 2981,
-          "tool_calls": 2
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2639,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1524,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 1360,
-          "tool_calls": 0
-        }
-      ],
-      "total_clears": 0,
-      "frames_sent": 3148,
-      "greeting_ms": 2130,
-      "clears_t": [],
-      "agent_audio_s": 30.4,
-      "level": "10",
-      "run": 2,
-      "noise": "dock",
-      "barge_in_run": false,
-      "duration_s": 63.0,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": true,
-        "success": true
-      },
-      "server_latency_ms": [
-        186,
-        9,
-        17,
-        9,
-        18,
-        11,
-        12,
-        26,
-        2,
-        3,
-        10,
-        11,
-        17,
-        23,
-        157,
-        3,
-        4,
-        7,
-        59,
-        15,
-        2,
-        5,
-        55,
-        261,
-        5,
-        1,
-        5,
-        4,
-        29,
-        1457,
-        3,
-        49,
-        13,
-        2,
-        2,
-        5
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "reschedule_slot",
-        "flag_short_shipment"
-      ],
-      "errors": [],
-      "heard": [
-        "Ramesh bol raha hun. 11:00 baje tak pahunchunga.",
-        "11:30 कर दो।",
-        "और गाड़ी में सिर्फ 80 कार्टन है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Helllo Ramesh ji, main Harbor bol raha hoon category team se. Aapka order PO-2041 PawPure ke liye, uska kya update hai? Kal subah das baje ka slot hai.",
-        "Ramesh ji, agar aap gyarah baje pahunchenge, toh kya hum slot ko gyarah-tees par reschedule kar dein?",
-        "Dhanyavaad Ramesh ji. Aapke truck mein kitne cartons hain, please confirm kariye.",
-        "Toh aap mere record mein yeh darj kar raha hoon ki aapke truck mein assee cartons hain. Kya yeh sahi hai?",
-        "Shortage zyaada hone ki wajah se yeh category manager ke approval ke liye bhej diya gaya hai. Kya aapko kuch aur poochhna hai?"
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": true,
-          "latency_ms": 1168,
-          "barge_clear_ms": 226,
-          "agent_audio_after_clear_ms": null,
-          "tool_calls": 1
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
-          "barge_in": false,
-          "latency_ms": 2080,
-          "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 1760,
-          "tool_calls": 0
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 3899,
-          "tool_calls": 4
-        }
-      ],
-      "total_clears": 1,
-      "frames_sent": 2362,
-      "greeting_ms": 3168,
-      "clears_t": [
-        4.61
-      ],
-      "agent_audio_s": 32.3,
-      "level": "10",
-      "run": 3,
-      "noise": "mixed",
-      "barge_in_run": true,
-      "duration_s": 47.3,
-      "outcome": {
-        "po_status": "rescheduled",
-        "po_slot": "11:30",
-        "rescheduled_1130": true,
-        "short_shipment_approval": false,
-        "success": false
-      },
-      "server_latency_ms": [
-        4,
-        4,
-        16,
-        6,
-        1,
-        12,
-        6,
-        2,
-        2,
-        6,
-        14,
-        1,
-        126,
-        257,
-        2,
-        5,
-        7,
-        23,
-        177,
-        17,
-        10,
-        13,
-        11,
-        3,
-        10,
-        95,
-        14,
-        6,
-        5,
-        12,
-        15,
-        15,
-        0,
-        18,
-        11,
-        20,
-        11,
-        10,
-        0
-      ],
-      "tools": [
-        "get_po",
-        "get_free_slots",
-        "update_dispatch",
-        "reschedule_slot",
-        "notify_warehouse",
-        "end_call"
-      ],
-      "errors": [],
-      "heard": [
-        "No voy a comer, solo",
-        "Ah, 11:30 कर दो।",
-        "गाड़ी में सिर्फ 80 का डालना है।",
-        "हां, सही है।"
-      ],
-      "agent_said": [
-        "Namaste Ramesh ji, main Harbor se baat kar raha hoon. Yeh PawPure ke order ke liye call kiya hai, jismein ek sau cartons hain. Kya aap abhi raste mein hain aur kab tak pahunchenge?",
-        "Ramesh ji, main PawPure ka order lekar call kar raha hoon. Kya aap kal subah das baje tak pahunch jayenge?",
-        "Thik hai, main aapka slot kal subah gyarah baje teen minute par reschedule kar doon?",
-        "Samajh gaya. Kya main aapka slot kal subah gyarah-tees aur quantity assi carton kar doon?",
-        "Bahut badhiya. Maine aapka slot kal subah gyarah-tees aur quantity assi carton update kar di hai. Shukriya."
-      ]
-    },
-    {
-      "turns": [
-        {
-          "line": "L1",
-          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
-          "barge_in": false,
-          "latency_ms": 3572,
-          "tool_calls": 1
-        },
-        {
-          "line": "L2",
-          "ref": "Haan, 11:30 kar do",
           "barge_in": false,
           "latency_ms": 1683,
           "tool_calls": 1
-        },
-        {
-          "line": "L3",
-          "ref": "Aur gaadi mein sirf 80 carton hain",
-          "barge_in": false,
-          "latency_ms": 3021,
-          "tool_calls": 1
-        },
-        {
-          "line": "L4",
-          "ref": "Haan sahi hai",
-          "barge_in": false,
-          "latency_ms": 2676,
-          "tool_calls": 3
         }
       ],
       "total_clears": 0,
-      "frames_sent": 3202,
-      "greeting_ms": 2773,
+      "frames_sent": 4112,
+      "greeting_ms": 2203,
       "clears_t": [],
-      "agent_audio_s": 35.5,
-      "level": "5",
+      "agent_audio_s": 34.0,
+      "level": "clean",
       "run": 1,
-      "noise": "road",
+      "noise": "none",
       "barge_in_run": false,
-      "duration_s": 64.1,
+      "duration_s": 103.3,
       "outcome": {
         "po_status": "rescheduled",
         "po_slot": "11:30",
@@ -1042,102 +98,28 @@
         "success": true
       },
       "server_latency_ms": [
-        9,
-        4,
-        15,
-        6,
-        3,
-        1,
+        501,
+        415,
         0,
-        18,
-        10,
-        1,
-        4,
-        6,
-        4,
-        5,
-        8,
-        10,
-        2,
-        2,
-        0,
-        4,
-        15,
-        0,
-        0,
-        8,
-        16,
-        20,
-        17,
-        5,
-        14,
-        15,
-        15,
-        10,
-        9,
-        7,
-        13,
-        15,
-        7,
-        18,
-        1,
-        10,
-        12,
-        7,
-        8,
-        19,
-        0,
-        18,
-        15,
-        16,
-        9,
-        1,
-        3,
-        4,
-        12,
-        12,
-        16,
-        17,
-        5,
-        17,
-        4,
-        8,
-        17,
-        15,
-        2,
-        6,
-        3,
-        19,
-        15,
-        2,
-        9,
-        8,
-        16,
-        15
+        540
       ],
       "tools": [
-        "get_po",
-        "get_free_slots",
-        "flag_short_shipment",
-        "flag_short_shipment",
         "reschedule_slot",
-        "notify_warehouse",
-        "end_call"
+        "flag_short_shipment"
       ],
       "errors": [],
       "heard": [
-        "novia no me supo dar.",
-        "11",
-        "और गाड़ी में सिर्फ 80 काटना है।",
-        "हां। सही है।"
+        "Haan bhaiya. Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga.",
+        "Haan. 11:30 kar do.",
+        "Gaadi mein sirf 80 carton hain.",
+        "Haan, sahi hai."
       ],
       "agent_said": [
-        "Hello Ramesh ji, main Harbor se bol raha hoon. Aapka PawPure wala order kal subah das baje aana hai, kya aap pohoch jayenge?",
-        "Ramesh ji, kal subah das baje aapko pauch jana hai. Kya aap pure ek sau cartons lekar aa rahe hain?",
-        "Aap gyarah tees par pauchenge. Kya main aapka slot gyarah tees par fix kar doon?",
-        "Aap assi cartons lekar aa rahe hain aur gyarah tees par pohachenge. Kya yeh sahi hai?",
-        "Ab aapka slot gyarah tees par hai, par shortage ke liye manager ka approval chahiye.",
-        "Maine warehouse ko inform kar diya hai. Manager approval milne ke baad hi unloading hogi. Shukriya Ramesh ji."
+        "Ramesh bhaiya, namaste! Main Category Desk se bol raha hoon. Last time aapne highway se call kiya tha. Kal subah jo PawPure ke sau cartons aaney hain, uska ETA aur quantity confirm karna tha.",
+        "Koi baat nahi bhaiya. Agar aap gyarah baje pahunch rahe hain, toh hum slot reschedule kar sakte hain. Gyarah tees ya do baje wala slot de du?",
+        "Theek hai, gyarah-tees wala slot book kar diya. Aur jo sau cartons aane hain, wo poore aa rahe hain na, ya kuch kam hai?",
+        "Theek hai, main assi cartons ki delivery flag kar deta hoon, theek hai?",
+        "Aapke assi cartons ka short shipment maine mark kar diya hai. Yeh shortage limit se zyada hai, isliye ise manager approve karenge."
       ]
     },
     {
@@ -1146,39 +128,278 @@
           "line": "L1",
           "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
           "barge_in": false,
-          "latency_ms": 2050,
-          "tool_calls": 2
+          "latency_ms": 1593,
+          "tool_calls": 0
         },
         {
           "line": "L2",
           "ref": "Haan, 11:30 kar do",
           "barge_in": false,
-          "latency_ms": 1094,
+          "latency_ms": 1000,
+          "tool_calls": 1
+        },
+        {
+          "line": "L3",
+          "ref": "Aur gaadi mein sirf 80 carton hain",
+          "barge_in": false,
+          "latency_ms": 849,
+          "tool_calls": 0
+        },
+        {
+          "line": "L4",
+          "ref": "Haan sahi hai",
+          "barge_in": false,
+          "latency_ms": 1617,
+          "tool_calls": 2
+        }
+      ],
+      "total_clears": 0,
+      "frames_sent": 4068,
+      "greeting_ms": 1665,
+      "clears_t": [],
+      "agent_audio_s": 35.4,
+      "level": "clean",
+      "run": 2,
+      "noise": "none",
+      "barge_in_run": false,
+      "duration_s": 81.4,
+      "outcome": {
+        "po_status": "rescheduled",
+        "po_slot": "11:30",
+        "rescheduled_1130": true,
+        "short_shipment_approval": true,
+        "success": true
+      },
+      "server_latency_ms": [
+        581,
+        0,
+        0,
+        470
+      ],
+      "tools": [
+        "reschedule_slot",
+        "flag_short_shipment",
+        "notify_warehouse"
+      ],
+      "errors": [],
+      "heard": [
+        "Haan bhaiya. Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga.",
+        "11:30 kar do.",
+        "Gaadi mein sirf 80 carton hain.",
+        "Haan, sahi hai."
+      ],
+      "agent_said": [
+        "Halo Ramesh bhaiya, main Harbor bol raha hoon category desk se. Kal aapka PawPure ka delivery hai slot par, sab theek hai na?",
+        "Koi baat nahi bhaiya. Abhi 11:30 ya 2 baje ka slot khali hai, kaunsa wala slot de dun?",
+        "Theek hai bhaiya, phir 11:30 wala slot de deta hoon.",
+        "Ramesh bhaiya, gaadi mein pooray ek sau cartons hain na?",
+        "Theek hai bhaiya, matlab 80 cartons aa rahe hain. Main ise flag kar deta hoon, theek hai?",
+        "Yeh shortfall limit se zada hai, toh mujhe manager ka approval lena padega. Main ab warehouse ko inform kar deta hoon.",
+        "Toh humne ye tay kiya hai ki aap kal giyara-tees baje asi cartons lekar aayenge, aur main manager se approval ke baare mein baat kar leta hoon. Manager approval ke baad GRN ho jaega."
+      ]
+    },
+    {
+      "turns": [
+        {
+          "line": "L1",
+          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
+          "barge_in": true,
+          "latency_ms": 1562,
+          "barge_clear_ms": 326,
+          "agent_audio_after_clear_ms": null,
+          "tool_calls": 0
+        },
+        {
+          "line": "L2",
+          "ref": "Haan, 11:30 kar do",
+          "barge_in": false,
+          "latency_ms": 1380,
+          "tool_calls": 1
+        },
+        {
+          "line": "L3",
+          "ref": "Aur gaadi mein sirf 80 carton hain",
+          "barge_in": false,
+          "latency_ms": 995,
+          "tool_calls": 0
+        },
+        {
+          "line": "L4",
+          "ref": "Haan sahi hai",
+          "barge_in": false,
+          "latency_ms": 1681,
+          "tool_calls": 5
+        }
+      ],
+      "total_clears": 1,
+      "frames_sent": 3748,
+      "greeting_ms": 1709,
+      "clears_t": [
+        3.27
+      ],
+      "agent_audio_s": 32.8,
+      "level": "clean",
+      "run": 3,
+      "noise": "none",
+      "barge_in_run": true,
+      "duration_s": 75.0,
+      "outcome": {
+        "po_status": "rescheduled",
+        "po_slot": "11:30",
+        "rescheduled_1130": true,
+        "short_shipment_approval": true,
+        "success": true
+      },
+      "server_latency_ms": [
+        566,
+        395,
+        0,
+        567
+      ],
+      "tools": [
+        "reschedule_slot",
+        "flag_short_shipment",
+        "notify_warehouse",
+        "log_promise",
+        "log_promise",
+        "end_call"
+      ],
+      "errors": [],
+      "heard": [
+        "हां भैया, रमेश बोल रहा हूं। ट्रैफिक में फंसा हूं। 11:00 बजे तक पहुंचूंगा।",
+        "हां। 11:30 कर दो।",
+        "Gadi mein sirf 80 carton hain.",
+        "हां, सही है।"
+      ],
+      "agent_said": [
+        "Ram-ram Ramesh bhaiya, main Category",
+        "Arre koi baat nahi bhaiya. 11 baje pahunch rahe ho to 11:30 wala slot de dun?",
+        "Theek hai bhaiya, slot schedule ho gaya hai. Ab ye bataiye truck mein kitne cartoons aa rahe hain?",
+        "Theek hai bhaiya, assi carton aa rahe hain, sahi?",
+        "Yeh shortfall hamari limit se zyada hai, toh maine approval ke liye bhej diya hai. Ab mai warehouse ko inform kar deta hoon.",
+        "Theek hai bhaiya. Humne apka slot gyarah bees kar diya aur short shipment approve hone ke liye bhej di hai, ye hamara promise hai. Aap assi cartoon delivery leke aa rahe hain, yeh aapka promise hai. Dhanyavad.",
+        "Sorry bhaiya, kya main kuch aur madad kar sakta hoon?"
+      ]
+    },
+    {
+      "turns": [
+        {
+          "line": "L1",
+          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
+          "barge_in": false,
+          "latency_ms": 815,
+          "tool_calls": 0
+        },
+        {
+          "line": "L2",
+          "ref": "Haan, 11:30 kar do",
+          "barge_in": false,
+          "latency_ms": 953,
           "tool_calls": 0
         },
         {
           "line": "L3",
           "ref": "Aur gaadi mein sirf 80 carton hain",
           "barge_in": false,
-          "latency_ms": 2662,
-          "tool_calls": 1
+          "latency_ms": 1679,
+          "tool_calls": 2
         },
         {
           "line": "L4",
           "ref": "Haan sahi hai",
           "barge_in": false,
-          "latency_ms": 2795,
-          "tool_calls": 2
+          "latency_ms": 2260,
+          "tool_calls": 4
         }
       ],
       "total_clears": 1,
-      "frames_sent": 3768,
-      "greeting_ms": 4894,
+      "frames_sent": 3347,
+      "greeting_ms": 1901,
       "clears_t": [
-        20.34
+        16.47
       ],
-      "agent_audio_s": 42.4,
-      "level": "5",
+      "agent_audio_s": 29.5,
+      "level": "10",
+      "run": 1,
+      "noise": "road",
+      "barge_in_run": false,
+      "duration_s": 67.0,
+      "outcome": {
+        "po_status": "rescheduled",
+        "po_slot": "11:30",
+        "rescheduled_1130": true,
+        "short_shipment_approval": true,
+        "success": true
+      },
+      "server_latency_ms": [
+        0,
+        0,
+        0,
+        586,
+        1105
+      ],
+      "tools": [
+        "reschedule_slot",
+        "flag_short_shipment",
+        "reschedule_slot",
+        "flag_short_shipment",
+        "notify_warehouse",
+        "log_promise"
+      ],
+      "errors": [],
+      "heard": [
+        "Haan bhaiya, Ramesh bol raha hoon.",
+        "Ramesh bol raha hoon. Traffic mein phansa hoon, 11:00 baje tak pahunchunga.",
+        "11:30 kar do.",
+        "Gadi mein sirf 80 carton hain.",
+        "Haan, sahi hai."
+      ],
+      "agent_said": [
+        "Haan ji, namaste Ramesh bhaiya! Main Category Desk se Harbor bol raha hoon. Pichli baar highway pe call cut gaya tha, sab theek? Kal PawPure ke treatments lane wale hain, toh aap subah das baje pahunch rahe hain na?",
+        "Haan bhaiya, sab badhiya? Kal subah",
+        "Ohho, traffic ka toh issue rehta hai. Theek hai, abhi free slot gayarah-tees ka hai, toh wo slot fix kar doon?",
+        "Theek hai, toh gayarah-tees wala slot confirm kar doon, sahi?",
+        "Theek hai, assi carton aa rahe hain, yeh confirm kar doon?",
+        "Theek hai, slot reschedule ho gaya hai. Lekin shortage limit se zyada hone ki wajah se yeh manager approval ke liye bhej diya gaya hai. Aur kuch jaanna hai?"
+      ]
+    },
+    {
+      "turns": [
+        {
+          "line": "L1",
+          "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
+          "barge_in": false,
+          "latency_ms": 821,
+          "tool_calls": 0
+        },
+        {
+          "line": "L2",
+          "ref": "Haan, 11:30 kar do",
+          "barge_in": false,
+          "latency_ms": 955,
+          "tool_calls": 1
+        },
+        {
+          "line": "L3",
+          "ref": "Aur gaadi mein sirf 80 carton hain",
+          "barge_in": false,
+          "latency_ms": 1072,
+          "tool_calls": 0
+        },
+        {
+          "line": "L4",
+          "ref": "Haan sahi hai",
+          "barge_in": false,
+          "latency_ms": 1828,
+          "tool_calls": 1
+        }
+      ],
+      "total_clears": 0,
+      "frames_sent": 3635,
+      "greeting_ms": 1675,
+      "clears_t": [],
+      "agent_audio_s": 25.9,
+      "level": "10",
       "run": 2,
       "noise": "dock",
       "barge_in_run": false,
@@ -1191,85 +412,29 @@
         "success": true
       },
       "server_latency_ms": [
-        10,
-        15,
-        16,
-        8,
-        17,
-        2,
-        10,
-        3,
-        6,
-        77,
-        53,
-        12,
-        7,
-        19,
-        3,
-        2,
-        8,
-        12,
-        14,
-        15,
-        4,
-        13,
-        7,
-        5,
-        0,
-        11,
-        1,
+        467,
         23,
-        8,
-        71,
-        9,
-        57,
-        33,
-        1,
-        11,
-        5,
-        3,
-        33,
-        1,
-        5,
-        98,
-        29,
-        19,
-        3,
-        116,
-        33,
-        45,
-        23,
-        16,
-        19,
-        45,
-        10,
-        1,
-        14,
-        1,
-        7
+        12,
+        643
       ],
       "tools": [
-        "get_po",
-        "get_free_slots",
-        "flag_short_shipment",
         "reschedule_slot",
         "flag_short_shipment"
       ],
       "errors": [],
       "heard": [
-        "novia Ramesh bol raha hun.",
-        "11:00 बजे तक पहुंचूंगा।",
-        "11:30 कर दो।",
-        "¿Qué? ¿Y la niña?",
-        "हां, सही है।"
+        "Haan bhaiya, Ramesh bol raha hoon. Traffic mein phansa hoon. 11:00 baje tak pahunchunga.",
+        "11:30 kar do.",
+        "Aur gaadi mein sirf 80 carton hain.",
+        "Haan, sahi hai."
       ],
       "agent_said": [
-        "Hello Ramesh ji, main Harbor se category team se baat kar raha hoon. Aapka PawPure ka order jisme 100 cartons hain, uska slot kal subah 10 baje ka hai. Kya aapka ETA confirmed hai?",
-        "Ram ram Ramesh ji. Kya aap kal subah das baje tak dock par pahunch jayenge jaisa scheduled hai?",
-        "Thik hai Ramesh ji. Kya aapkal subah gyarah bajne ke baad gyarah-tees baje ke slot mein aa sakte hain?",
-        "Main aapka slot kal subah gyarah-tees baje ke liye schedule kar raha hoon. Kya yeh sahi hai?  {\"name\": \"reschedule_slot\", \"arguments\": {\"confirmed\": false, \"po_id\": \"PO-2041\", \"slot_id\": \"SL-1130\"}}",
-        "Ramesh ji, main slot kal subah gyarah-tees baje par confirm kar raha hoon, aur aapke truck mein assi cartons hain. Kya yeh dono sahi hai?",
-        "Ramesh ji, aapka short-shipment approval ke liye send kar diya gaya hai kyunki yeh shortage limit das percent se zyada hai. Iske liye category manager ki manjoori lagegi."
+        "Haan ji, Ramesh bhaiya, namaste! Main Category Desk se Harbor bol raha hoon. Kal PawPure ke sau cartons lane hain, wahi check karne ke liye call kiya tha. Aap kab tak pahunch rahe hain?",
+        "Koi baat nahi, Ramesh bhaiya. 11 baje pahunchenge toh 11:30 ya baje mein se konsa slot le le?",
+        "Theek hai, toh 11:30 wala slot pakka kar doon?",
+        "Abhi truck mein saari ek sau cartons load hain na, bhaiya?",
+        "Theek hai, toh assi cartons aa rahe hain, sahi?",
+        "Yeh shortage limit se zyada hai, toh mujhe manager se approval lena padega."
       ]
     },
     {
@@ -1278,47 +443,43 @@
           "line": "L1",
           "ref": "Haan bhaiya, Ramesh bol raha hoon, traffic mein phasa hoon, 11 baje tak pahunchunga",
           "barge_in": true,
-          "latency_ms": 2649,
-          "barge_clear_ms": 518,
+          "latency_ms": 42,
+          "barge_clear_ms": null,
           "agent_audio_after_clear_ms": null,
-          "tool_calls": 3
+          "tool_calls": 0
         },
         {
           "line": "L2",
           "ref": "Haan, 11:30 kar do",
           "barge_in": false,
-          "latency_ms": 1388,
-          "tool_calls": 1
+          "latency_ms": 814,
+          "tool_calls": 0
         },
         {
           "line": "L3",
           "ref": "Aur gaadi mein sirf 80 carton hain",
           "barge_in": false,
-          "latency_ms": 2555,
-          "tool_calls": 1
+          "latency_ms": 1019,
+          "tool_calls": 0
         },
         {
           "line": "L4",
           "ref": "Haan sahi hai",
           "barge_in": false,
-          "latency_ms": 2928,
+          "latency_ms": 1583,
           "tool_calls": 2
         }
       ],
-      "total_clears": 3,
-      "frames_sent": 2844,
-      "greeting_ms": 2614,
-      "clears_t": [
-        4.36,
-        7.03,
-        8.4
-      ],
-      "agent_audio_s": 46.1,
-      "level": "5",
+      "total_clears": 0,
+      "frames_sent": 3691,
+      "greeting_ms": 1861,
+      "clears_t": [],
+      "agent_audio_s": 35.0,
+      "level": "10",
       "run": 3,
       "noise": "mixed",
       "barge_in_run": true,
-      "duration_s": 56.9,
+      "duration_s": 91.6,
       "outcome": {
         "po_status": "rescheduled",
         "po_slot": "11:30",
@@ -1327,140 +488,25 @@
         "success": true
       },
       "server_latency_ms": [
-        11,
-        11,
-        3,
-        9,
+        33,
         14,
-        21,
-        9,
-        19,
-        9,
-        17,
-        8,
-        19,
-        3,
-        20,
-        3,
-        15,
-        2,
-        1,
-        6,
-        13,
-        13,
-        20,
-        3,
-        1,
-        6,
-        14,
-        19,
-        19,
-        3,
-        13,
-        19,
-        2,
-        10,
-        5,
-        31,
-        22,
-        20,
-        9,
-        10,
-        10,
-        15,
-        12,
-        14,
-        4,
-        5,
-        7,
-        12,
-        9,
-        20,
-        3,
-        13,
-        0,
-        17,
-        15,
-        5,
-        23,
-        11,
-        4,
-        3,
-        25,
-        3,
-        7,
-        18,
-        2,
-        1,
-        13,
-        17,
-        13,
-        10,
-        1,
-        16,
-        3,
-        1,
-        6,
-        13,
-        5,
-        14,
-        13,
-        7,
-        4,
-        17,
-        14,
-        2,
-        17,
-        0,
-        18,
-        15,
-        4,
-        15,
-        0,
-        15,
-        12,
-        9,
-        2,
-        2,
-        12,
-        8,
-        19,
-        19,
-        5,
-        9,
-        14,
-        17,
-        2,
-        3,
-        17
+        583
       ],
       "tools": [
-        "get_po",
-        "get_free_slots",
-        "get_free_slots",
-        "reschedule_slot",
-        "reschedule_slot",
         "flag_short_shipment",
-        "notify_warehouse"
+        "reschedule_slot"
       ],
       "errors": [],
       "heard": [
-        "novia",
-        "nach",
-        "予約の確認",
-        "No. 11:30",
-        "गाड़ी में फिर रस्सी काटना है।",
-        "हा, सही है।"
+        "11:30",
+        "Aur? Gaadi mein sirf 80 cartons hain.",
+        "Haan, sahi hai."
       ],
       "agent_said": [
-        "Hello Ramesh ji, main Harbor se baat kar raha hoon. Kal subah jo aapka PawPure ka delivery hai, kya hum uske details confirm kar sakte hain?",
-        "Aapka PawPure ka order, grain-free chicken treats 200 grams wala, kal subah 10 baje aane wala",
-        "Aapka PawPure ka order, grain-free",
-        "Aapka PawPure ka order kal gyarah baje tak pahunchega, toh hum slot badalna padega. Kya aap kal giyara baje ke baad, dade baje ka slot le sakte hain?",
-        "Theek hai, main aapka slot kal gyara baje tees minute par confirm kar doon?",
-        "Aapne bataya ki gaadi mein assi carton hain. Kya main bees carton ka shortage flag kar doon?",
-        "Shortage limit ten percent se zyada hone ki wajah se, is shortage ke liye manager ki approval chahiye.",
-        "Shukriya Ramesh ji, maine warehouse ko inform kar diya hai. Abhum call end kar sakte hain."
+        "Haan ji, namaste Ramesh bhaiya! Main Category Desk se Harbor bol raha hoon. Pichli baar aapka call highway pe drop ho gaya tha, sab theek? Kal subah jo PawPure ki delivery aani hai, uska update lene ke liye call kiya tha. Aap kab tak pahunchenge?",
+        "Theek hai bhaiya. Toh 11:30 ke hisab se hum slot reschedule kar dete hain. Gaadi mein pure 100 cartons aa rahe hain na?",
+        "Theek hai bhaiya, matlab gaadi mein 80 cartons aa rahe hain. Main 100 ki jagah 80 cartons ka shortage mark kar deta hoon. Sahi hai?",
+        "Abhi shortage limit se zyada hai, toh mujhe iske liye mere manager ka approval lena padega. Theek hai, maine slot reschedule kar diya hai aur short shipment mark kar diya hai. Kya main warehouse ko inform kar do?"
       ]
     }
   ]

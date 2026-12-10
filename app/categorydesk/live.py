@@ -12,11 +12,11 @@ Audio in: PCM16 16 kHz; audio out: PCM16 24 kHz.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import time
 from typing import Any
 
-from google import genai
 from google.genai import types
 
 from . import agents, config
@@ -25,31 +25,44 @@ from .tools import common
 
 SILENCE_MS = int(os.environ.get("VAD_SILENCE_MS", "700"))  # server VAD silence that ends the caller's turn (docs: 500-800 ms; default about 800)
 START_SENSITIVITY = os.environ.get("VAD_START_SENSITIVITY", "default").lower()  # default | low | high: how readily noise starts a "caller is speaking" (and so a barge-in)
-END_GRACE_S = 8.0  # after end_call, wait this long for the goodbye to finish
+END_GRACE_S = 8.0  # after end_call, wait at most this long for the goodbye to finish
+END_QUIET_S = 2.0  # ... and stop earlier once the agent has been silent this long
+AFFECTIVE_DIALOG = os.environ.get("AFFECTIVE_DIALOG", "0") == "1"  # enable_affective_dialog: see reports/live_checks.md Round 3
+log = logging.getLogger("categorydesk.live")
 
 
-def _start_sensitivity() -> dict[str, Any]:
-    sens = {"low": types.StartSensitivity.START_SENSITIVITY_LOW, "high": types.StartSensitivity.START_SENSITIVITY_HIGH}.get(START_SENSITIVITY)
+class VoiceRejected(RuntimeError):
+    """The model refused the configured voice. Never fall back silently to a default voice."""
+
+
+def _start_sensitivity(level: str | None = None) -> dict[str, Any]:
+    level = (level or START_SENSITIVITY).lower()
+    sens = {"low": types.StartSensitivity.START_SENSITIVITY_LOW, "high": types.StartSensitivity.START_SENSITIVITY_HIGH}.get(level)
     return {"start_of_speech_sensitivity": sens} if sens else {}
 
 
 def build_config(system_instruction: str, tool_names: list[str], voice: str | None = None,
-                 language_code: str | None = None) -> types.LiveConnectConfig:  # fmt: skip
+                 language_code: str | None = None, start_sensitivity: str | None = None,
+                 affective: bool | None = None) -> types.LiveConnectConfig:  # fmt: skip
+    """language_code is None for the vendor agents (they follow the caller's language). start_sensitivity "low" (env VAD_START_SENSITIVITY) keeps
+    line noise from interrupting the agent mid-sentence, but measurably hurt real barge-in at 10 dB (README), so it is not the default."""
     voice = voice or config.get_settings().voice
     decls = [types.FunctionDeclaration.model_validate(d) for d in common.declarations(tool_names)]
+    extra: dict[str, Any] = {"enable_affective_dialog": True} if (AFFECTIVE_DIALOG if affective is None else affective) else {}
     return types.LiveConnectConfig(
         response_modalities=[types.Modality.AUDIO],
         speech_config=types.SpeechConfig(
             voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)),
             language_code=language_code or None,
         ),
+        **extra,
         system_instruction=types.Content(parts=[types.Part(text=system_instruction)]),
         tools=[types.Tool(function_declarations=decls)],
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(
-                disabled=False, silence_duration_ms=SILENCE_MS, **_start_sensitivity()),
+                disabled=False, silence_duration_ms=SILENCE_MS, **_start_sensitivity(start_sensitivity)),
             activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
         ),
         context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),
@@ -104,19 +117,34 @@ class _Latency:
 
 async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) -> None:
     settings = config.get_settings()
-    client = genai.Client(api_key=settings.api_key, http_options=types.HttpOptions(api_version="v1beta"))
+    client = config.genai_client(live=True)
     voice, language_code = agents.voice_for(ctx.agent)
-    cfg = build_config(system_instruction, sorted(ctx.allowed_tools or []), voice, language_code)
+    vendor_agent = ctx.agent != "compass"
+    cfg = build_config(system_instruction, sorted(ctx.allowed_tools or []), voice, language_code,
+                       start_sensitivity=os.environ.get("VAD_START_SENSITIVITY") or None)  # fmt: skip (default; LOW cost barge-in detection at 10 dB, see README)
+    ctx.require_evidence = vendor_agent  # a write must be backed by the caller's own words (grounding.py)
     tr = Transcriber(ctx)
     lat = _Latency()
     stop = asyncio.Event()
     end_requested = asyncio.Event()
     resume_handle: dict[str, str | None] = {"h": None}
+    last_audio = {"t": 0.0}
 
     async def send(msg: dict) -> None:
         if ctx.send:
             await ctx.send(msg)
 
+    try:
+        await _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send)
+    except Exception as e:
+        msg = str(e)
+        if "voice" in msg.lower() and ("1007" in msg or "no matching" in msg.lower() or "invalid" in msg.lower()):
+            log.error("VOICE REJECTED by %s: voice=%r (%s). Failing the call; no fallback to a default voice.", settings.model_live, voice, msg[:200])
+            raise VoiceRejected(f"The live model {settings.model_live} rejected the voice {voice!r}: {msg[:160]}") from e
+        raise
+
+
+async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send) -> None:
     async with client.aio.live.connect(model=settings.model_live, config=cfg) as session:
 
         async def send_text(text: str) -> None:
@@ -144,7 +172,10 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
             calls = list(tc.function_calls or [])
             # run all calls of this round in parallel, off the event loop; answer Gemini first, tell the browser after
             results = await asyncio.gather(*(asyncio.to_thread(common.run_tool, ctx, fc.name, dict(fc.args or {})) for fc in calls))
-            responses = [types.FunctionResponse(id=fc.id, name=fc.name, response={"result": r}) for fc, r in zip(calls, results, strict=True)]
+            silent = types.FunctionResponseScheduling.SILENT  # note-taking tools: no new spoken turn (see common.SILENT_TOOLS)
+            responses = [types.FunctionResponse(id=fc.id, name=fc.name, response={"result": r},
+                                                scheduling=silent if fc.name in common.SILENT_TOOLS and r.get("ok") is not False else None)
+                         for fc, r in zip(calls, results, strict=True)]  # fmt: skip
             await session.send_tool_response(function_responses=responses)
             for fc, r in zip(calls, results, strict=True):
                 await send({"type": "tool", "name": fc.name, "args": dict(fc.args or {}), "result": r})
@@ -177,8 +208,10 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
                                 ms = lat.first_audio()
                                 if ms is not None:
                                     await send({"type": "latency", "ms": ms})
+                                last_audio["t"] = time.monotonic()
                                 await safe_send_bytes(ws, part.inline_data.data)
                     if sc.output_transcription and sc.output_transcription.text:
+                        last_audio["t"] = time.monotonic()
                         await tr.finish("caller")
                         await tr.delta("agent", sc.output_transcription.text)
                     if sc.generation_complete or sc.turn_complete:
@@ -191,7 +224,12 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
 
         async def end_watchdog() -> None:
             await end_requested.wait()
-            await asyncio.sleep(END_GRACE_S)
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < END_GRACE_S:  # end_call is answered silently, so no turn_complete follows: stop once the goodbye audio ends
+                await asyncio.sleep(0.25)
+                now = time.monotonic()
+                if now - t0 > 1.0 and now - last_audio["t"] > END_QUIET_S:
+                    break
             stop.set()
 
         await send_text(opening)  # the agent speaks first

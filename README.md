@@ -9,13 +9,13 @@ Built for the *Build with Google Gemini* hackathon, track **Voice-Driven Agentic
 | Agent | Role | Talks to | Voice |
 |---|---|---|---|
 | **Compass** | Category lead and salesperson: growth plans, which products to push, asset ROI per brand, sells ad packages to brands, runs customer campaigns, sets up and briefs leadership meetings, hands tasks to the team | Category manager, brand marketing managers | Indian English (`en-IN`) |
-| **Beacon** | Onboards new brands: document checklist, missing licences, go/no-go | New brands | Hinglish (`hi-IN`) |
-| **Anchor** | Negotiates margin, credit days and MOQ, win-win (trades payment speed, visibility, launch support for margin) | Vendors | Hinglish (`hi-IN`) |
-| **Harbor** | Gets inward on time: dispatch, driver ETA, dock slot, short shipments, GRN | Vendors, drivers, warehouse | Hinglish (`hi-IN`) |
+| **Beacon** | Onboards new brands: document checklist, missing licences, go/no-go | New brands | Hinglish by default, follows the caller's language |
+| **Anchor** | Negotiates margin, credit days and MOQ, win-win (trades payment speed, visibility, launch support for margin) | Vendors | Hinglish by default, follows the caller's language |
+| **Harbor** | Gets inward on time: dispatch, driver ETA, dock slot, short shipments, GRN | Vendors, drivers, warehouse | Hinglish by default, follows the caller's language |
 
 ## What makes it work
 
-- **Real-time voice, both ways.** Gemini Live (`gemini-3.8-live`) native audio, barge-in (talk over the agent and it stops), input and output transcription, latency shown per turn.
+- **Real-time voice, both ways.** Gemini Live (`gemini-3.8-live` on Vertex AI, asia-south1) native audio, barge-in (talk over the agent and it stops), input and output transcription, latency shown per turn.
 - **Models talk, Python decides numbers.** Every number (margins, ROI, prices, health scores, budget splits, slot availability) comes from Python. Every write needs a read-back and a spoken "yes"; out-of-policy requests become approvals for the manager that cite the playbook rule in plain words. Every action is on a timeline and can be undone. Agents never say tool names, IDs or field names aloud.
 - **Relationship memory.** After each call Gemini writes a structured note (promises both ways, terms, open issues, preferences, tone). The next call with that person starts from it. Each vendor has a health score with visible drivers, and insights are exchanged both ways (never another brand's data, enforced in code).
 - **Ad sales priced by brand type.** Compass sells platform ad slots to brands and prices each pitch from the rate card by the brand's type, computed in Python and shown to the manager (never told to the brand):

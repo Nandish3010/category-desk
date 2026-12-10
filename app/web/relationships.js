@@ -3,7 +3,7 @@
    insights shared / received, next leadership meeting with a link to its brief. Rendered into the bottom panel
    when the "Relationships" tab is selected; app.js calls RelUI.render(box). */
 
-const RelUI = (() => {
+window.RelUI = (() => {
   let rows = [];
   let loading = false;
   let lastLoad = 0;

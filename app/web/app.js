@@ -67,6 +67,12 @@ async function api(method, path, body) {
   if (!res.ok) { let d = ''; try { d = (await res.json()).detail || ''; } catch (_) {} throw new Error(`${method} ${path} failed (${res.status}) ${typeof d === 'string' ? d : JSON.stringify(d)}`); }
   try { return await res.json(); } catch (_) { return null; }
 }
+/* avatar: round image from /avatars/<id>.webp; falls back to a coloured initial if the file is missing */
+function avatar(id, size, extra) {
+  const m = agentMeta(id); const cls = 'av av-' + size + (extra ? ' ' + extra : '') + ' ' + (id || '');
+  return h('img', { class: cls, src: `/avatars/${id}.webp`, alt: m.name || id || '', title: m.name || id || '', loading: 'lazy',
+    onerror: (e) => { const t = e.target; const f = h('span', { class: cls + ' av-fallback', title: t.title }, (m.name || id || '?').charAt(0)); t.replaceWith(f); } });
+}
 const agentMeta = (id) => S.agents.find((a) => a.id === id) || AGENT_FALLBACK.find((a) => a.id === id) || { id, name: id, role: '' };
 
 /* ---------- state ---------- */
@@ -141,10 +147,12 @@ function renderPills() {
   const box = clear($('agentPills'));
   for (const a of S.agents) {
     box.append(h('button', { class: 'pill' + (a.id === S.agent ? ' sel' : ''), disabled: C.phase !== 'idle', onclick: () => { S.agent = a.id; renderPills(); renderCp(); } },
-      h('b', {}, a.name), h('small', {}, a.role || agentMeta(a.id).role)));
+      avatar(a.id, 'sm'), h('span', { class: 'ptxt' }, h('b', {}, a.name), h('small', {}, a.role || agentMeta(a.id).role))));
   }
   const m = agentMeta(S.agent); $('callTitle').textContent = `${m.name} (${m.role || ''})`.replace(' ()', '');
+  renderCallAvatar();
 }
+function renderCallAvatar() { clear($('callAvatar')).append(avatar(C.phase === 'idle' ? S.agent : (C.agent || S.agent), 'lg', C.phase === 'live' ? 'active' : '')); }
 function renderCp() {
   const a = S.agents.find((x) => x.id === S.agent) || {};
   const cps = asList(a.counterparties).map((c) => (typeof c === 'string' ? { id: c, name: c } : c));
@@ -206,7 +214,7 @@ function onTranscript(role, text, fin) {
     const i = C.localTyped.findIndex((x) => x.text.trim().toLowerCase() === String(text).trim().toLowerCase());
     if (i >= 0) { b = C.localTyped[i].el; C.localTyped.splice(i, 1); }
   }
-  if (!b) { b = h('div', { class: 'bubble ' + role }, h('b', {}, role === 'caller' ? 'Caller' : agentMeta(C.agent || S.agent).name), h('span', { class: 't' })); $('transcript').append(b); }
+  if (!b) { b = h('div', { class: 'bubble ' + role }, role === 'caller' ? null : avatar(C.agent || S.agent, 'xs'), h('div', { class: 'bbody' }, h('b', {}, role === 'caller' ? 'Caller' : agentMeta(C.agent || S.agent).name), h('span', { class: 't' }))); $('transcript').append(b); }
   b.querySelector('.t').textContent = text;
   b.classList.toggle('partial', !fin);
   C.open[role] = fin ? null : b;
@@ -218,7 +226,7 @@ function toolTitle(name, args, result) { return `${name}${args && Object.keys(ar
 function renderTimeline() {
   const box = clear($('timeline'));
   const items = [];
-  for (const l of S.live) items.push(h('div', { class: 'ev live' }, h('div', { class: 'head' }, h('i', { class: 'dot ' + (l.agent || '') }), h('div', { class: 't' }, 'tool: ' + l.title)),
+  for (const l of S.live) items.push(h('div', { class: 'ev live' }, h('div', { class: 'head' }, (l.agent ? avatar(l.agent, 'xs') : h('i', { class: 'dot' })), h('div', { class: 't' }, 'tool: ' + l.title)),
     h('div', { class: 'meta' }, h('span', {}, timeStr(l.at)), h('span', { class: 'tag' }, 'live call'),
       h('button', { class: 'linkbtn', onclick: () => { toggle('l' + l.at); renderTimeline(); } }, S.expanded.has('l' + l.at) ? 'hide payload' : 'payload')),
     S.expanded.has('l' + l.at) ? h('pre', {}, pretty({ args: l.args, result: l.result })) : null));
@@ -227,7 +235,7 @@ function renderTimeline() {
     const open = S.expanded.has('e' + ev.id);
     const canUndo = ev.undo && !ev.undone;
     items.push(h('div', { class: 'ev' + (ev.undone ? ' undone' : '') + (isAp ? ' is-approval' : '') },
-      h('div', { class: 'head' }, h('i', { class: 'dot ' + (isAp ? 'approval' : (ev.agent || '')) }), h('div', { class: 't' }, ev.title || ev.type)),
+      h('div', { class: 'head' }, (!isAp && ev.agent ? avatar(ev.agent, 'xs') : h('i', { class: 'dot ' + (isAp ? 'approval' : '') })), h('div', { class: 't' }, ev.title || ev.type)),
       h('div', { class: 'meta' }, h('span', {}, timeStr(ev.ts)), ev.agent ? h('span', { class: 'tag' }, ev.agent) : null, ev.type ? h('span', { class: 'tag' + (isAp ? ' maroon' : '') }, ev.type) : null,
         ev.undone ? h('span', { class: 'tag maroon' }, 'undone') : null,
         h('button', { class: 'linkbtn', onclick: () => { toggle('e' + ev.id); renderTimeline(); } }, open ? 'hide payload' : 'payload'),
@@ -322,6 +330,7 @@ function renderCallUi() {
   $('textInput').disabled = $('textSend').disabled = p !== 'live';
   $('cpSelect').disabled = p !== 'idle';
   document.querySelectorAll('.pill').forEach((b) => (b.disabled = p !== 'idle'));
+  renderCallAvatar();
   const mic = $('micBtn'); const hasMic = !!C.micNode;
   mic.disabled = !hasMic; mic.className = 'mic' + (hasMic ? (C.muted ? ' muted' : ' on') : '');
   $('micState').textContent = p === 'idle' ? 'idle' : p === 'connecting' ? 'connecting' : !hasMic ? (S.mode === 'mock' ? 'text only (mock mode)' : 'no mic') : C.muted ? 'muted' : (C.speaking ? 'agent speaking' : 'listening');
@@ -355,9 +364,25 @@ async function setupAudio() {
   await C.playCtx.audioWorklet.addModule('audio/player-worklet.js');
   C.playNode = new AudioWorkletNode(C.playCtx, 'player-processor', { numberOfInputs: 0, outputChannelCount: [1] });
   C.playNode.port.onmessage = (e) => { if ('speaking' in e.data) { C.speaking = e.data.speaking; renderCallUi(); } };
-  C.playNode.connect(C.playCtx.destination);
+  applyPhoneLine();
   await C.playCtx.resume();
 }
+// Phone-line playback effect: 300-3400 Hz band-limit + light compression (as on a Twilio call). Default on for the vendor agents.
+function applyPhoneLine() {
+  const ctx = C.playCtx, node = C.playNode;
+  if (!ctx || !node) return;
+  node.disconnect();
+  if (C.phoneChain) { C.phoneChain.forEach((n) => n.disconnect()); C.phoneChain = null; }
+  if (!$('phoneLine').checked) { node.connect(ctx.destination); return; }
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300; hp.Q.value = 0.9;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.9;
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -26; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.005; comp.release.value = 0.15;
+  const gain = ctx.createGain(); gain.gain.value = 1.4; // make up the level lost to the band-limit
+  node.connect(hp); hp.connect(lp); lp.connect(comp); comp.connect(gain); gain.connect(ctx.destination);
+  C.phoneChain = [hp, lp, comp, gain];
+}
+$('phoneLine').addEventListener('change', applyPhoneLine);
 async function startMic() {
   if (C.micNode || !navigator.mediaDevices) return;
   try {
@@ -397,6 +422,7 @@ async function startCall() {
   C.claimed = new Set(); C.agent = S.agent; C.muted = false; C.open = { caller: null, agent: null }; C.localTyped = []; C.lat = []; renderLatency();
   callMem = { start: null, end: null, name: cpName(S.cp) };
   clear($('transcript'));
+  $('phoneLine').checked = S.agent !== 'compass';
   try { await setupAudio(); } catch (e) { toast('Audio setup failed: ' + (e.message || e) + '. Continuing text-only.'); stopAudio(); }
   const ws = new WebSocket(WS_BASE + '/ws/call'); ws.binaryType = 'arraybuffer'; C.ws = ws;
   let started = false;

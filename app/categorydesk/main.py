@@ -18,6 +18,7 @@ from .growth import GrowthDataNotLoaded
 from .growth import service as growth_service
 from .growth.api import adsales_router
 from .growth.api import router as growth_router
+from .overview import router as overview_router
 from .session import CallContext, safe_send
 from .state import build_state
 from .store import get_store
@@ -47,6 +48,7 @@ async def _growth_not_loaded(request, exc):
 
 app.include_router(growth_router)  # /api/growth/* (read-only, Growth tab)
 app.include_router(adsales_router)  # /api/adsales/confirm/{token}: the link in the deal-summary email
+app.include_router(overview_router)  # /api/overview: manager command center
 app.include_router(telephony_router)  # /twilio/*, /exotel/stream (must precede the static mount)
 
 
@@ -177,7 +179,13 @@ async def ws_events(ws: WebSocket):
 @app.websocket("/ws/call")
 async def ws_call(ws: WebSocket):
     await ws.accept()
-    send = lambda m: safe_send(ws, m)  # noqa: E731
+    latencies: list[float] = []  # response times reported on this socket, stored on the "Call ended" event
+
+    def send(m):
+        if m.get("type") == "latency" and isinstance(m.get("ms"), int | float):
+            latencies.append(m["ms"])
+        return safe_send(ws, m)
+
     try:
         start = None
         while start is None:
@@ -254,7 +262,7 @@ async def ws_call(ws: WebSocket):
             await asyncio.to_thread(st.update, "tasks", task["id"], {"status": "done"})
         await asyncio.to_thread(gate.record_call, time.monotonic() - started)
         await asyncio.to_thread(common.log_event, call_id, agent_id, "call", f"Call ended: {agent['name']} ↔ {cp['name']}",
-                                {"summary": ctx.end_summary, "memory": entry})
+                                {"summary": ctx.end_summary, "memory": entry, "latency_ms": latencies})
         try:  # deal-summary email for any ad package this call put on hold (within minutes of the call ending)
             await asyncio.to_thread(growth_service.finalize_call_deals, call_id)
         except Exception as e:  # noqa: BLE001

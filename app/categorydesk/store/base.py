@@ -37,6 +37,9 @@ COLUMNS: dict[str, list[str]] = {
     "insights": ["id", "vendor_id", "direction", "tag", "text", "key", "call_id", "ts"],
     "vendor_signals": ["id", "vendor_id", "scope", "tag", "text"],
     "meetings": ["id", "vendor_id", "purpose", "slot", "status", "call_id", "brief", "ts"],
+    # payment disputes with a vendor (invoice-level facts the vendor-facing agents can explain)
+    "disputes": ["id", "vendor_id", "invoice_no", "invoice_date", "invoice_amount_inr", "disputed_amount_inr", "reason", "status",
+                 "owner", "opened_on", "last_update", "next_step", "next_step_date"],
 }  # fmt: skip
 
 from .growth_schema import COLUMNS_G, JSON_G  # noqa: E402

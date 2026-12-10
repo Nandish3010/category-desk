@@ -163,6 +163,21 @@ def populate(st) -> None:
         ins("INS-SEED04", RISK_V, "received", "supply_risk", T["ins_risk_supply"], "", 30),
     ])  # fmt: skip
 
+    st.bulk_put("disputes", [
+        {"id": "DSP-2207", "vendor_id": RISK_V, "invoice_no": "INV-MUN-4471", "invoice_date": _d(48), "invoice_amount_inr": 184500,
+         "disputed_amount_inr": 18200,
+         "reason": "We short-paid 18,200 rupees against the invoice for 14 cartons of cat litter that arrived damaged in the last batch; "
+                   "they say the damage happened in our warehouse and want the full amount.",
+         "status": "under review with our finance and the category manager", "owner": "Priya, our category manager",
+         "opened_on": _d(26), "last_update": f"Damage photos from our dock were sent to them on {_d(12)}; they sent their delivery challan on {_d(9)}.",
+         "next_step": "Compare their challan with our GRN and decide on a credit note or a full payment",
+         "next_step_date": (date.today() + timedelta(days=3)).isoformat()},
+        {"id": "DSP-2188", "vendor_id": RISK_V, "invoice_no": "INV-MUN-4302", "invoice_date": _d(95), "invoice_amount_inr": 96000,
+         "disputed_amount_inr": 6000, "reason": "Rate difference of 6,000 rupees on a litter order", "status": "resolved",
+         "owner": "Priya, our category manager", "opened_on": _d(80), "last_update": f"Settled with a credit note on {_d(60)}",
+         "next_step": "", "next_step_date": None},
+    ])
+
     def mem(i, cp, ago, summary, tone, issues=(), prefs=()):
         return {"id": i, "counterparty_id": cp, "call_id": f"CALL-{i[4:]}", "ts": _ts(ago),
                 "entry": {"summary": summary, "commitments": [], "terms": {}, "open_issues": list(issues),

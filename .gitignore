@@ -16,3 +16,12 @@ app/sim_audio/*.wav
 submission/template/
 challenges.md
 .DS_Store
+
+# Owner voice recordings (private)
+voice/*.m4a
+voice/*.wav
+voice/*.mp3
+voice/*.json
+voice/clips/
+app/web/avatars/candidates/
+app/web/avatars/options_*.png

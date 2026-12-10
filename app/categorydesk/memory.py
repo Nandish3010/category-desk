@@ -162,7 +162,7 @@ async def write_entry(ctx, transcript: list[dict[str, str]]) -> dict[str, Any]:
     prior = (await asyncio.to_thread(load, cp_id))["latest"]
     entry = None
     settings = config.get_settings()
-    if ctx.mode == "live" and settings.api_key and transcript:
+    if ctx.mode == "live" and settings.live_ready and transcript:
         try:
             entry = await _live_entry(ctx, transcript, prior, settings)
         except Exception:
@@ -185,10 +185,9 @@ def _log_sentiment(ctx, cp_id: str, entry: dict[str, Any]) -> None:
 
 
 async def _live_entry(ctx, transcript, prior, settings) -> dict[str, Any]:
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.api_key)
+    client = config.genai_client()
     calls = [{"tool": t["name"], "args": t["args"], "ok": t["result"].get("ok"),
               "approval": t["result"].get("approval_required", False)} for t in ctx.tool_calls]  # fmt: skip
     prompt = (
