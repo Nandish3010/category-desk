@@ -14,7 +14,7 @@
   const x2 = (v) => (v == null ? '-' : v.toFixed(2) + 'x');
   const heat = (v) => (v == null ? 'none' : v >= 3 ? 'hi' : v >= 1.5 ? 'mid' : 'lo');
   const tag = (txt, cls) => h('span', { class: 'gtag ' + (cls || '') }, txt);
-  const stageCls = { booked: 'green', quoted: 'amber', 'package built': 'amber', 'not pitched': '' };
+  const stageCls = { booked: 'green', held: 'amber', quoted: 'amber', 'package built': 'amber', 'not pitched': '' };
   const view = $('growthView');
   const G = { plan: null, roi: null, ads: null, camp: null, selBrand: null };
   let timer = null, visible = false;
@@ -36,10 +36,12 @@
     b.append(h('div', { class: 'gkpis' },
       h('div', { class: 'gkpi' }, h('b', {}, p.subcategory), h('span', {}, `${p.default ? 'default plan' : 'plan saved by Compass'} · ${p.horizon_weeks} weeks`)),
       h('div', { class: 'gkpi' }, h('b', {}, pct(s.mom_pct)), h('span', {}, 'month on month')),
-      h('div', { class: 'gkpi' }, h('b', {}, inr(p.budget_inr)), h('span', {}, 'budget')),
+      h('div', { class: 'gkpi' }, h('b', {}, inr(p.recommended_spend_inr)), h('span', {}, `to put to work, of ${inr(p.budget_inr)} budget`)),
       h('div', { class: 'gkpi' }, h('b', {}, inr(e.incremental_revenue_inr)), h('span', {}, `expected incremental revenue (${e.covers_target_pct ?? '-'}% of target)`)),
-      h('div', { class: 'gkpi' }, h('b', {}, inr(e.net_margin_after_spend_inr)), h('span', {}, `net margin after spend (${inr(e.net_margin_if_vendors_cofund_inr)} if vendors co-fund)`)),
+      h('div', { class: 'gkpi' }, h('b', {}, inr(e.net_incremental_margin_after_spend_inr)), h('span', {}, 'net incremental margin after spend')),
+      h('div', { class: 'gkpi' }, h('b', {}, '+' + inr((p.vendor_cofunding || {}).upside_inr)), h('span', {}, 'vendor co-funding upside (separate, not counted)')),
     ));
+    if (p.advice) b.append(h('div', { class: 'gnote' }, p.advice));
     if (p.target) b.append(h('div', { class: 'gnote' }, p.target.text + `; incremental revenue needed ${inr(p.target.incremental_revenue_needed_inr)}.`));
     const max = Math.max(1, ...(p.budget_split || []).map((x) => x.budget_inr));
     b.append(h('div', { class: 'gcard' }, h('h3', {}, 'Budget split by incremental ROAS'),
@@ -47,7 +49,7 @@
         h('span', { class: 'lab' }, `${x.brand} · ${x.asset}`),
         h('span', { class: 'track' }, h('span', { class: 'fill ' + (x.incremental_roas >= 3 ? 'green' : 'amber'), style: `width:${(x.budget_inr / max) * 100}%` })),
         h('span', { class: 'val' }, `${inr(x.budget_inr)} · ${x2(x.incremental_roas)}`))),
-      p.unallocated_inr ? h('div', { class: 'gnote' }, `${inr(p.unallocated_inr)} held in reserve (no inventory left on the best assets).`) : null));
+      p.unallocated_inr ? h('div', { class: 'gnote' }, `${inr(p.unallocated_inr)} held back: it would not pay back.`) : null));
     b.append(h('div', { class: 'gcard' }, h('h3', {}, 'Push list with marketability'),
       h('table', { class: 'gt' }, h('tr', {}, h('th', {}, 'SKU'), h('th', {}, 'Marketability'), h('th', {}, 'Why'), h('th', {}, 'Risk')),
         (p.push_list || []).map((r) => h('tr', {}, h('td', {}, h('b', {}, r.name), h('div', { class: 'gnote' }, r.brand + ` · sales ${pct(r.sales_mom_pct)}`)),
@@ -87,19 +89,31 @@
     b.append(h('div', { class: 'gkpis' },
       h('div', { class: 'gkpi' }, h('b', {}, `${inv.sold} / ${inv.total_slots}`), h('span', {}, `slots sold, ${a.month}`)),
       h('div', { class: 'gkpi' }, h('b', {}, inr(a.total_sold_inr)), h('span', {}, 'booked revenue')),
-      h('div', { class: 'gkpi' }, h('b', {}, inr(a.booked_via_compass_inr)), h('span', {}, 'booked by Compass')),
+      h('div', { class: 'gkpi' }, h('b', {}, inr(a.booked_via_compass_inr)), h('span', {}, 'booked by Compass (brand confirmed)')),
+      h('div', { class: 'gkpi' }, h('b', {}, inr(a.held_value_inr || 0)), h('span', {}, 'held, awaiting brand email confirmation')),
       h('div', { class: 'gkpi' }, h('b', {}, inr(a.unsold_value_inr)), h('span', {}, 'unsold at rate card'))));
     b.append(h('div', { class: 'gcard' }, h('h3', {}, 'Inventory: sold vs unsold'),
       inv.assets.map((x) => h('div', { class: 'gbar', title: `rate ${inr(x.rate_card_inr)} · floor ${inr(x.floor_inr)} · reach ${x.reach_per_slot.toLocaleString('en-IN')} ${x.reach_unit}` },
         h('span', { class: 'lab' }, x.asset),
         h('span', { class: 'track' }, h('span', { class: 'fill green', style: `width:${(x.sold / x.slots) * 100}%` }), h('span', { class: 'fill grey', style: `width:${(x.unsold / x.slots) * 100}%` })),
         h('span', { class: 'val' }, `${x.sold} sold · ${x.unsold} open · ${inr(x.rate_card_inr)}`)))));
+    const typeCls = { premium: 'maroon', standard: '', strategic: 'green' };
     b.append(h('div', { class: 'gcard' }, h('h3', {}, 'Pitch pipeline (who to call, from Python)'),
-      h('table', { class: 'gt' }, h('tr', {}, ['Brand', 'Score', 'Stage', 'Package', 'Why'].map((x) => h('th', {}, x))),
+      h('div', { class: 'gnote' }, 'Price points are % of the rate card: open / aim to close / walk-away. The agent is told open and target only; below walk-away needs your approval.'),
+      h('table', { class: 'gt' }, h('tr', {}, ['Brand', 'Type and price points', 'Score', 'Stage', 'Package', 'Why'].map((x) => h('th', {}, x))),
         a.pipeline.map((r) => h('tr', {}, h('td', {}, h('b', {}, r.brand), h('div', { class: 'gnote' }, r.contact ? 'contact on file' : 'no marketing contact yet')),
+          h('td', {}, tag(r.brand_type, typeCls[r.brand_type]), ' ', `${r.price_points_pct.open} / ${r.price_points_pct.target} / ${r.price_points_pct.walk_away}`,
+            h('ul', { class: 'glist' }, (r.type_reasons || []).map((x) => h('li', {}, x)))),
           h('td', {}, r.pitch_score), h('td', {}, tag(r.stage, stageCls[r.stage])),
-          h('td', {}, r.package_id ? [tag(r.package_status, r.package_status === 'booked' ? 'green' : r.package_status === 'pending_approval' ? 'maroon' : 'amber'), ' ', inr(r.package_net_inr || r.package_list_inr)] : (r.suggested_budget_inr ? `suggest ${inr(r.suggested_budget_inr)}` : '-')),
+          h('td', {}, r.package_id ? [tag(r.package_status, r.package_status === 'booked' ? 'green' : r.package_status === 'pending_approval' ? 'maroon' : 'amber'), ' ', inr(r.package_net_inr || r.package_list_inr),
+            r.hold_expires_ts && r.package_status === 'verbal_yes' ? h('div', { class: 'gnote' }, 'hold expires ' + new Date(r.hold_expires_ts).toLocaleString('en-IN')) : null] : (r.suggested_budget_inr ? `suggest ${inr(r.suggested_budget_inr)}` : '-')),
           h('td', { class: 'gnote' }, (r.why || []).join('; ')))))));
+    b.append(h('div', { class: 'gcard' }, h('h3', {}, `Outbox: deal-summary emails (${(a.outbox || []).length})`),
+      (a.outbox || []).length ? (a.outbox || []).map((m) => h('div', { class: 'gmsg' },
+        h('b', {}, m.subject), h('div', { class: 'gnote' }, `to ${m.to_name} · ${new Date(m.created_ts).toLocaleString('en-IN')} · ${m.minutes_after_call_end} min after the call ended · `, tag(m.status, m.status === 'confirmed' ? 'green' : m.status === 'expired' ? 'maroon' : 'amber')),
+        h('pre', { class: 'gnote', style: 'white-space:pre-wrap;margin:6px 0' }, m.body),
+        m.confirm_path && m.status === 'sent' ? h('a', { href: m.confirm_path, target: '_blank', rel: 'noopener' }, 'Open the confirm link (as the brand would)') : null))
+        : h('div', { class: 'gnote' }, 'No emails yet. After a spoken yes the slots are held, and the deal summary lands here within minutes of the call ending. The brand confirms with the link to book them (48 hour hold).')));
     const names = Object.entries(a.sold_by_brand || {});
     if (names.length) b.append(h('div', { class: 'gnote' }, 'Sold so far: ' + names.map(([k, v]) => `${k} ${inr(v)}`).join(' · ')));
   }

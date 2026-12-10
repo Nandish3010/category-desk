@@ -8,8 +8,7 @@ inward:
   short_shipment_tolerance_pct: 10
   slot_minutes: 30
 onboarding:
-  mandatory_docs:
-    pet_food: [fssai_licence, gst_certificate, trademark_or_noc, product_lab_report]
+  mandatory_docs:                # category-specific lists live in the category pack (categorydesk/packs/)
     default: [gst_certificate, trademark_or_noc]
 relationship:
   no_competitor_data: true       # never share another brand's data, margins or prices (enforced in code)

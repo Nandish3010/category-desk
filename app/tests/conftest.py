@@ -7,7 +7,7 @@ os.environ.pop("STORE", None)
 
 import pytest  # noqa: E402
 
-from categorydesk import db, seed  # noqa: E402
+from categorydesk import clock, db, seed  # noqa: E402
 from categorydesk.store import set_store  # noqa: E402
 from categorydesk.store.firestore import FirestoreStore  # noqa: E402
 from categorydesk.store.sqlite import SQLiteStore  # noqa: E402
@@ -24,6 +24,8 @@ def fresh_db(request, tmp_path):
     else:
         set_store(SQLiteStore(db.get_path))
     seed.reset()
+    clock.reset()
     yield request.param
+    clock.reset()
     set_store(None)
     db.set_path(None)

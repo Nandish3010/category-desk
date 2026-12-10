@@ -127,8 +127,11 @@ def check_slot_free(slot: dict | None) -> dict[str, Any]:
 
 
 def mandatory_docs(category: str) -> list[str]:
+    """Documents needed to onboard a brand in this category: from the active category pack, else the playbook default."""
+    from .packs import get_pack
+
     docs = playbook()["onboarding"]["mandatory_docs"]
-    return list(docs.get(category) or docs["default"])
+    return list(get_pack().compliance_docs.get(category) or docs["default"])
 
 
 def doc_state(value: str | None) -> str:

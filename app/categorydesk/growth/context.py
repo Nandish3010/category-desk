@@ -47,6 +47,7 @@ def brand_snapshot(d: calc.Data, brand: dict, contact_name: str) -> str:
     unspent = max(0, (brand["coop_budget_inr"] or 0) - (brand["coop_spent_inr"] or 0))
     ranked = [r for r in calc.best_assets(d, brand) if r["unsold_slots"] > 0]
     pick = next((p for p in calc.pick_brands(d) if p["brand_id"] == brand["id"]), {})
+    pr = calc.classify_brand(d, brand)
     lines = [
         f"BRAND SNAPSHOT: {brand['name']}, you are speaking with {contact_name}. Computed by Python just now; you may quote it.",
         f"- Marketability {m['score']} (grade {m['grade']}); best SKU {m['best_sku']['name']}; brand sales {m['sales_mom_pct']:+.1f}% month on month.",
@@ -64,6 +65,8 @@ def brand_snapshot(d: calc.Data, brand: dict, contact_name: str) -> str:
     lines.append(f"- Unspent co-marketing budget {calc.inr(unspent)}. Moment: {brand.get('moment') or 'none flagged'}.")
     if ranked:
         lines.append("- Unsold placements that suit them: " + "; ".join(f"{r['asset']} ({r['unsold_slots']} slots, {r['incremental_roas']}x)" for r in ranked[:4]) + ".")
+    lines.append(f"- BRAND TYPE: {pr['type']} ({'; '.join(pr['reasons'])}). Pitch style: {pr['pitch_style']}")
+    lines.append("- Prices come from build_asset_package (opening price, target price) and quote_package. You are not told any lower limit; do not guess one.")
     if pick.get("suggested_budget_inr"):
         lines.append(f"- Suggested package budget: {calc.inr(pick['suggested_budget_inr'])}. Pipeline stage: {pick.get('pipeline_stage')}.")
     return "\n".join(lines)

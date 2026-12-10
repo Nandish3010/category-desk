@@ -33,6 +33,19 @@ const RelUI = (() => {
     renderBottom();
   }
 
+  // Presentation prep: slide outline (numbers from Python), the story, likely questions, the closing ask.
+  function presentation(p) {
+    if (!p) return [];
+    return [h('div', { class: 'sec' }, 'Presentation prep'),
+      h('p', {}, h('span', { class: 'k' }, 'Story to tell: '), p.story || ''),
+      h('div', { class: 'k' }, 'Slide by slide'),
+      h('ol', { class: 'slides' }, (p.slides || []).map((s) => h('li', {}, h('b', {}, s.title), ': ' + (s.key_point || ''),
+        (s.numbers || []).length ? h('ul', {}, s.numbers.map((n) => h('li', { class: 'num' }, n))) : null))),
+      h('div', { class: 'k' }, 'Likely questions'),
+      h('ul', { class: 'qa' }, (p.likely_questions || []).map((q) => h('li', {}, h('b', {}, q.question), h('div', {}, q.answer)))),
+      h('p', {}, h('span', { class: 'k' }, 'Close on this ask: '), h('b', {}, p.the_ask || ''))];
+  }
+
   function briefView() {
     const b = openBrief;
     const box = h('div', { class: 'relbrief' }, h('div', { class: 'relbrief-head' }, h('b', {}, 'Meeting brief: ' + (b.meeting.slot || '')),
@@ -48,6 +61,7 @@ const RelUI = (() => {
       h('div', { class: 'k' }, 'How to impress them'), ...list('3 numbers that show it works for them', hi.three_numbers),
       h('p', {}, h('span', { class: 'k' }, 'Joint growth proposal: '), hi.joint_growth_proposal || ''),
       ...list('Recognise', hi.recognition), ...list('Pitfalls', hi.pitfalls),
+      ...presentation(br.presentation),
       h('p', { class: 'k' }, 'Source: ' + (br.source || '')));
     return box;
   }
@@ -82,7 +96,7 @@ const RelUI = (() => {
           ...ins.shared.slice(-1).map((i) => h('li', {}, h('span', { class: 'tag' }, 'gave'), ' ' + short(i.text, 60)))]) : null);
       const m = p.next_meeting;
       kids.push(h('div', { class: 'sec' }, 'Leadership meeting'),
-        m ? h('div', {}, `${m.slot}: ${short(m.purpose, 50)} `, h('button', { class: 'linkbtn', onclick: () => showBrief(m) }, 'View brief')) : h('div', { class: 'none' }, 'None planned'));
+        m ? h('div', {}, m.status === 'proposed' ? h('span', { class: 'tag' }, 'waiting for vendor') : null, ` ${m.slot}: ${short(m.purpose, 50)} `, h('button', { class: 'linkbtn', onclick: () => showBrief(m) }, 'View brief')) : h('div', { class: 'none' }, 'None planned'));
     }
     return h('div', { class: 'card relcard' }, kids);
   }

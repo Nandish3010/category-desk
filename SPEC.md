@@ -166,3 +166,33 @@ Vendor-facing agents (Beacon, Anchor, Harbor) treat every call as a chance to de
 - Tools: `share_insight(vendor)`, `log_vendor_insight(vendor, tag, text)`, `relationship_readiness(vendor)`, `propose_leadership_meeting(vendor, purpose, slot, confirmed)`, `meeting_brief(vendor)`.
 
 **Console:** relationship card adds "insights shared / received" and "next leadership meeting" with a link to the brief.
+
+### Ad-sales pricing by brand type (decided 2026-12-10, from Nandish)
+Compass prices every pitch from the rate card using the brand's **type**, computed in Python from data, and knows how to pitch each type and each contact:
+
+| Brand type | How we decide it | Open at | Aim to close | Walk-away (lower needs manager approval) |
+|---|---|---|---|---|
+| **Premium**: high demand, the slot is worth more to them, strong ROI history | high marketability, high incremental ROAS, unsold demand for the slot, festive/launch moment | rate card +30% (₹130 on ₹100) | +20% (₹120) | rate card (₹100) |
+| **Standard**: "just okay", or the brand gains more from the platform than the platform gains from them | average metrics, high dependence on our platform, low growth contribution | +20% (₹120) | rate card (₹100) | rate card (₹100) |
+| **Strategic**: brings growth to the platform (new customers, category builder, exclusive/launch partner) | high share of new-customer acquisition, fast growth, exclusives | rate card (₹100) | rate card (₹100) | −20% (₹80) |
+
+- The type, the reasons and the three price points are shown to the manager on screen; the floor is never told to the brand.
+- Pitch style adapts to the type and to the contact (founder vs marketing manager vs agency): premium → scarcity and their own ROI; standard → value and our reach, firm on price; strategic → partnership and growth together, flexible.
+- Concessions trade value first (extra days, a bonus push notification, bundle) before price.
+
+### Booking: two confirmations (decided 2026-12-10)
+1. Spoken yes on the call, after a read-back → the slots are **held** (status `verbal_yes`, held 48 h), not booked.
+2. Within 5 minutes of the call Compass **emails** the brand a deal summary (package, dates, price, terms, a confirm link). In the prototype the email goes to an outbox shown in the console (with a real send optional later).
+3. The brand confirms by email (prototype: the confirm link / reply) → status `booked` (100%). No confirmation in 48 h → hold released and a follow-up task is created.
+
+### Positioning: a platform tool, any category (decided 2026-12-10)
+Category Desk is marketed as a **category-management platform for any e-commerce/quick-commerce category** (FMCG, beauty, electronics accessories, grocery, pet). Pet care is the **demo category pack** (Nandish's background makes it the strongest demo), not the limit. Category specifics (subcategories, SKU attributes, compliance documents, assets, customer attributes like pet type) live in a category pack; agents and tools are category-neutral.
+
+### Leadership meetings both ways (decided 2026-12-10)
+- The agent can propose one (as before), **and** the KAM / category manager can ask Compass to set one up ("set up a meeting with PawPure's founder next week").
+- The brief adds **presentation prep**: a slide-by-slide outline for the meeting deck, the key points and the story to tell, the numbers for each slide, likely questions with answers, and the ask to close on.
+
+### Growth plan economics (implemented 2026-12-10)
+- A growth plan must make money on its own. Budget is placed in ₹1,000 steps on the brand × asset placement whose next rupee earns the most incremental gross margin, and only while that margin exceeds 1 (incremental ROAS × 80% category-focus haircut × brand margin %). Each placement has diminishing returns: marginal incremental ROAS falls by 1/e for every 3× of the brand's usual spend pace on that asset (half the average pace for assets the brand never ran), capped by unsold inventory at rate card.
+- If the full budget cannot be deployed profitably Compass says so ("I'd put ₹X of the 5 lakh to work; the rest doesn't pay back"). Plan fields: `recommended_spend_inr`, `held_back_inr`, `advice`, `expected.net_incremental_margin_after_spend_inr` (never negative), and `vendor_cofunding` (upside, shown separately and never added to the plan).
+- Synthetic data was moved to realistic Indian pet e-commerce levels so profitable plans are not tiny: SKU gross margins clamped to 25–40%; asset raw ROAS and incrementality raised so the best assets return 4–6× incremental ROAS (WhatsApp, email, push, sponsored search, combo) while homepage banners stay poor; six-month brand × asset history spend ×3 (₹1–3.4 lakh per asset). The demo story (PawPure homepage banner: ~2× raw, ~0.4× incremental) is unchanged.

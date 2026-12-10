@@ -13,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import agents, bus, config, db, gate, memory, preload, seed
+from .growth import service as growth_service
+from .growth.api import adsales_router
 from .growth.api import router as growth_router
 from .session import CallContext, safe_send
 from .state import build_state
@@ -34,6 +36,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Category Desk", lifespan=lifespan)
 app.include_router(growth_router)  # /api/growth/* (read-only, Growth tab)
+app.include_router(adsales_router)  # /api/adsales/confirm/{token}: the link in the deal-summary email
 app.include_router(telephony_router)  # /twilio/*, /exotel/stream (must precede the static mount)
 
 
@@ -74,6 +77,14 @@ def api_agents():
         out.append({"id": a["id"], "name": a["name"], "role": a["role"], "goal": a["goal"], "tools": agents.tool_names(a["id"]),
                     "counterparties": cps})  # fmt: skip
     return out
+
+
+@app.get("/api/pack")
+def api_pack():
+    """The active category pack (CATEGORY_PACK): category wording, subcategories, attributes, onboarding documents."""
+    from .packs import get_pack
+
+    return get_pack().public()
 
 
 class Decision(BaseModel):
@@ -234,10 +245,16 @@ async def ws_call(ws: WebSocket):
         await asyncio.to_thread(gate.record_call, time.monotonic() - started)
         await asyncio.to_thread(common.log_event, call_id, agent_id, "call", f"Call ended: {agent['name']} ↔ {cp['name']}",
                                 {"summary": ctx.end_summary, "memory": entry})
+        try:  # deal-summary email for any ad package this call put on hold (within minutes of the call ending)
+            await asyncio.to_thread(growth_service.finalize_call_deals, call_id)
+        except Exception as e:  # noqa: BLE001
+            await send({"type": "error", "message": f"Deal-summary email failed: {e}"})
         bus.publish({"type": "state_changed"})
         await send({"type": "call_ended", "call_id": call_id, "memory": entry})
+        # clean shutdown: a last message the client can rely on, then a normal close frame (1000)
+        await send({"type": "closing", "code": 1000, "reason": "call ended", "call_id": call_id})
         try:
-            await ws.close()
+            await ws.close(code=1000, reason="call ended")
         except Exception:
             pass
 

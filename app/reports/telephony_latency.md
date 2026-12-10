@@ -93,3 +93,22 @@ Changes: the PO, free slots (by time) and relationship summary are preloaded int
 - Server-side latency is now sane under noise (971 ms p50 at 10 dB instead of 10 ms). It still reads lower than the phone-side number because it excludes network and codec time and the end-of-speech point is estimated from the server's VAD.
 - Spurious clears per call went up (the sim counts every `clear` beyond the intended barge-in). The 500 ms silence setting is the likely cause; if it turns out to cut callers off, raise `SILENCE_MS` in `categorydesk/live.py` to 700. Not tested separately.
 - Not measured: PSTN, real handsets, a real Twilio or Exotel number.
+
+## Tuning: server VAD silence and start-of-speech sensitivity (2026-12-10)
+
+Why: at 500 ms silence the sim showed 1.3 (clean) to 1.7 (10 dB) spurious `clear` events per call. Setting tried through two env overrides read by `categorydesk/live.py` (`VAD_SILENCE_MS`, `VAD_START_SENSITIVITY` = default|low|high; `google-genai` `AutomaticActivityDetection` has `start_of_speech_sensitivity`, `end_of_speech_sensitivity`, `prefix_padding_ms`, `silence_duration_ms`; only the first and `silence_duration_ms` were varied).
+
+Run per setting: `VAD_SILENCE_MS=... VAD_START_SENSITIVITY=... uv run python scripts/phone_sim.py --levels clean,10 --runs 3 --no-task` (3 calls per level, 12 turns per level, real Gemini Live, same simulator as above). Latency is the phone-side number (end of caller speech to first agent audio byte), pooled over all turns. Spurious clears = `clear` messages beyond the intended barge-in, per call. Samples are small (3 calls); read differences under about 100 ms as noise.
+
+| Setting | Level | latency p50 (ms) | p90 (ms) | spurious clears/call | barge-in clear (ms) | task success | tool calls/call |
+|---|---|---|---|---|---|---|---|
+| 500 ms, default start | clean | 1890 | 2476 | 0.0 | 293 | 3/3 | 3.7 |
+| 500 ms, default start | 10 dB | 1418 | 2190 | 1.7 | 233 | 2/3 | 4.7 |
+| **700 ms, default start** | clean | 1939 | 2545 | 0.0 | 324 | 3/3 | 4.3 |
+| **700 ms, default start** | 10 dB | 1459 | 2118 | 0.7 | 285 | 3/3 | 3.3 |
+| 700 ms, start sensitivity LOW | clean | 2052 | 2396 | 0.0 | 370 | 2/3 | 2.7 |
+| 700 ms, start sensitivity LOW | 10 dB | 1371 | 2276 | 0.7 | no clear | 2/3 | 3.3 |
+| 500 ms, start sensitivity LOW | clean | 1654 | 2269 | 1.0 | 331 | 2/3 | 4.3 |
+| 500 ms, start sensitivity LOW | 10 dB | 1446 | 2158 | 0.7 | no clear | 2/3 | 2.7 |
+
+Reading it: raising the silence to 700 ms cut spurious clears at 10 dB from 1.7 to 0.7 per call (clean stayed at 0.0) for about +50 ms (clean) and +40 ms (10 dB) of p50 latency, and every call finished its task. Low start-of-speech sensitivity did not help beyond that: spurious clears at 10 dB were the same (0.7), the intended barge-in at 10 dB was not detected at all in either low setting (no `clear` sent), and task success fell to 2/3 in all four low-sensitivity cells. **Chosen: `SILENCE_MS = 700`, start sensitivity left at the default.** The earlier note that the 500 ms setting was "the likely cause" is confirmed. Not measured: PSTN, real handsets.

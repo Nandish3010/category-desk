@@ -109,6 +109,7 @@ Server → client:
 - `{"type":"latency","ms"}` end of caller speech → first agent audio byte
 - `{"type":"tool","name","args","result"}`
 - `{"type":"call_ended","call_id","memory":<new entry>}`
+- `{"type":"closing","code":1000,"reason":"call ended","call_id"}`: last message; the server then closes the socket with code 1000. Clients should treat a server-initiated close after `call_ended` as normal
 - `{"type":"error","message"}`
 
 ## WebSocket /ws/events (broadcast)

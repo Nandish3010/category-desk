@@ -171,9 +171,22 @@ def propose_leadership_meeting(ctx: CallContext, vendor: str, purpose: str, slot
         return {"ok": False, "error": f"No vendor {vendor}"}
     st = get_store()
     existing = [m for m in st.find("meetings", {"vendor_id": vendor_id}) if m["status"] in ("scheduled", "proposed")]
+    v = st.get("vendors", vendor_id)
+    asked = next((m for m in existing if m["status"] == "proposed"), None)
+    if asked and len(existing) == 1:
+        # The category manager asked Compass for this meeting; the vendor contact has now agreed a time.
+        tid = db.new_id("TSK")
+        snap = st.snapshot("meetings", asked["id"])
+        st.update("meetings", asked["id"], {"slot": slot, "status": "scheduled", "call_id": ctx.call_id})
+        st.put("tasks", {"id": tid, "agent": "compass", "counterparty_id": "MGR-01",
+                         "goal": f"Prepare for leadership meeting with {v['name'] if v else vendor_id} ({slot}): {asked['purpose']}. Brief: meeting_brief.",
+                         "status": "open", "created_by": ctx.agent, "ts": db.now()})  # fmt: skip
+        return {"ok": True, "meeting_id": asked["id"], "vendor": v["name"] if v else vendor_id, "slot": slot, "purpose": asked["purpose"],
+                "agreed_requested_meeting": True,
+                "_undo": {"restore": [snap], "delete": [{"table": "tasks", "key": {"id": tid}}]},
+                "_title": f"propose_leadership_meeting {v['name'] if v else vendor_id}: agreed {slot}"}  # fmt: skip
     if existing:
         return {"ok": False, "error": f"A leadership meeting is already planned: {existing[0]['slot']}.", "meeting_id": existing[0]["id"]}
-    v = st.get("vendors", vendor_id)
     mid, tid = db.new_id("MTG"), db.new_id("TSK")
     st.put("meetings", {"id": mid, "vendor_id": vendor_id, "purpose": purpose, "slot": slot, "status": "scheduled",
                         "call_id": ctx.call_id, "brief": None, "ts": db.now()})  # fmt: skip
@@ -187,7 +200,7 @@ def propose_leadership_meeting(ctx: CallContext, vendor: str, purpose: str, slot
 
 @tool()
 def meeting_brief(ctx: CallContext, vendor: str) -> dict[str, Any]:
-    """Prepare the brief for a leadership meeting with a vendor: business with us, what they told us, asks both ways, and how to impress them (3 numbers, joint growth proposal, recognition, pitfalls). Numbers come from Python; the text is written by the text model. Takes a few seconds; for the category manager, not for use during a vendor call.
+    """Prepare the brief for a leadership meeting with a vendor: business with us, what they told us, asks both ways, and how to impress them (3 numbers, joint growth proposal, recognition, pitfalls), and presentation prep (slide-by-slide outline with the numbers for each slide, the story to tell, likely questions with answers, and the ask to close on). Numbers come from Python; the text is written by the text model. Takes a few seconds; for the category manager, not for use during a vendor call.
 
     Args:
         vendor: Vendor id, counterparty id or name.
@@ -202,7 +215,66 @@ def meeting_brief(ctx: CallContext, vendor: str) -> dict[str, Any]:
     b = out["brief"]
     return {"ok": True, "vendor": out["facts"]["vendor"]["name"], "headline": b.get("headline"), "how_to_impress": b.get("how_to_impress"),
             "our_asks": b.get("our_asks"), "their_asks": b.get("their_asks"), "meeting": (out["meeting"] or {}).get("slot"),
-            "_title": f"meeting_brief {out['facts']['vendor']['name']}"}  # fmt: skip
+            "presentation": b.get("presentation"), "_title": f"meeting_brief {out['facts']['vendor']['name']}"}  # fmt: skip
+
+
+@tool()
+def suggest_meeting_slots(ctx: CallContext, vendor: str, when: str = "") -> dict[str, Any]:
+    """For the category manager: check whether the relationship is ready for a leadership meeting and propose up to three slots that suit the vendor's contact (their best time to call). Say plainly if it is not ready. Offer the slots, then read one back before request_leadership_meeting.
+
+    Args:
+        vendor: Vendor id, counterparty id or name (for example PawPure).
+        when: What the manager said about timing, for example 'next week' or 'Tuesday'; empty for the next few days.
+    """
+    vendor_id, cp_id = _vendor_id(vendor)
+    if not vendor_id:
+        return {"ok": False, "error": f"No vendor {vendor}"}
+    r = rel.readiness(vendor_id)
+    v = get_store().get("vendors", vendor_id)
+    pending = rel.pending_meeting(vendor_id)
+    return {"ok": True, "vendor": v["name"] if v else vendor_id, "readiness": r.get("verdict"), "health_score": r.get("health_score"),
+            "reasons": r.get("reasons"), "existing_meeting": r.get("existing_meeting"), "waiting_for_vendor": bool(pending),
+            "slots": rel.suggest_slots(vendor_id, when), "vendor_agent": rel.vendor_agent_for(vendor_id),
+            "note": "Readiness is advice: the manager can still go ahead when it is not_yet.",
+            "_title": f"suggest_meeting_slots {v['name'] if v else vendor_id}: {r.get('verdict')}"}  # fmt: skip
+
+
+@tool(write=True)
+def request_leadership_meeting(ctx: CallContext, vendor: str, purpose: str, slots: str, confirmed: bool = False) -> dict[str, Any]:
+    """For the category manager: set up a leadership meeting between the vendor's founder or sales head and our category head. Creates the meeting (waiting for the vendor) and a task for Anchor or Beacon to agree the time with the vendor contact. Read the vendor, purpose and slot back and get a yes first.
+
+    Args:
+        vendor: Vendor id, counterparty id or name.
+        purpose: Why the meeting, in one short sentence (for example: annual plan and exclusive launch).
+        slots: The slot the manager chose, optionally followed by alternatives, separated by semicolons (for example 'Tuesday 16 Dec, 4 pm; Wednesday 17 Dec, 4 pm').
+        confirmed: True only after the manager said a clear yes to the read-back.
+    """
+    if not confirmed:
+        return refuse()
+    vendor_id, cp_id = _vendor_id(vendor)
+    if not vendor_id or not cp_id:
+        return {"ok": False, "error": f"No vendor {vendor}"}
+    options = [x.strip() for x in slots.split(";") if x.strip()]
+    if not options:
+        return {"ok": False, "error": "Give at least one slot."}
+    st = get_store()
+    existing = [m for m in st.find("meetings", {"vendor_id": vendor_id}) if m["status"] in ("scheduled", "proposed")]
+    if existing:
+        return {"ok": False, "error": f"A leadership meeting is already planned: {existing[0]['slot']}.", "meeting_id": existing[0]["id"]}
+    v = st.get("vendors", vendor_id)
+    name = v["name"] if v else vendor_id
+    agent = rel.vendor_agent_for(vendor_id)
+    mid, tid = db.new_id("MTG"), db.new_id("TSK")
+    st.put("meetings", {"id": mid, "vendor_id": vendor_id, "purpose": purpose, "slot": options[0], "status": "proposed",
+                        "call_id": ctx.call_id, "brief": None, "ts": db.now()})  # fmt: skip
+    goal = (f"Agree a time for a leadership meeting between {name}'s founder or sales head and our category head. Purpose: {purpose}. "
+            f"Our proposed slot: {options[0]}" + (f"; alternatives: {'; '.join(options[1:])}" if len(options) > 1 else "")
+            + ". Offer the slots, let them pick or counter, read the agreed day and time back, and after a yes call propose_leadership_meeting with that slot.")  # fmt: skip
+    st.put("tasks", {"id": tid, "agent": agent, "counterparty_id": cp_id, "goal": goal, "status": "open", "created_by": ctx.agent, "ts": db.now()})
+    return {"ok": True, "meeting_id": mid, "task_id": tid, "vendor": name, "status": "proposed", "slot": options[0], "alternatives": options[1:],
+            "purpose": purpose, "vendor_agent": agent, "message": f"{agent.title()} will agree the time with {name}.",
+            "_undo": {"delete": [{"table": "meetings", "key": {"id": mid}}, {"table": "tasks", "key": {"id": tid}}]},
+            "_title": f"request_leadership_meeting {name}: {options[0]} via {agent}"}  # fmt: skip
 
 
 # ---------------- Anchor: win-win ----------------

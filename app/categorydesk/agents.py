@@ -6,13 +6,15 @@ from datetime import date
 from typing import Any
 
 from .growth import prompts as growth_prompts
+from .packs import get_pack
 
 COMMON_TOOLS = ["recall_memory", "end_call"]
 # Vendor-facing agents (Beacon, Anchor, Harbor): relationship building, insight exchange, leadership meetings.
 RELATIONSHIP_TOOLS = ["relationship_profile", "log_promise", "mark_promise", "share_insight", "log_vendor_insight",
                       "relationship_readiness", "propose_leadership_meeting"]
 # Extra tools keyed by agent id (so the compass entry, owned by the growth work, stays untouched).
-EXTRA_TOOLS: dict[str, list[str]] = {"compass": ["relationship_profile", "relationship_readiness", "meeting_brief"]}
+EXTRA_TOOLS: dict[str, list[str]] = {"compass": ["relationship_profile", "relationship_readiness", "meeting_brief",
+                                                 "suggest_meeting_slots", "request_leadership_meeting"]}  # fmt: skip
 
 RULES_TEXT = """\
 Rules for every call:
@@ -37,9 +39,17 @@ How you sound: clear, standard professional English with a neutral accent (India
 RELATIONSHIP_RULES = """\
 Relationship rules (you are building a long-term partnership, not just closing a task):
 - Open warmly using the relationship summary and the last call (use the address-as name, ask after the personal note or the last topic), then your goal. Follow up open promises early.
-- Give one small insight and ask for one back: share ONLY the insight given in your instructions (never invent insights, never mention another brand's data, margins or prices; if asked, say you cannot share other brands' information). Then ask for one insight in return and save the answer with log_vendor_insight.
+- Give one small insight and ask for one back: share ONLY the insight given in your instructions (never invent insights, never mention another brand's data, margins or prices; if asked, say you cannot share other brands' information). Then ask for one insight in return. The moment the caller tells you anything about their business (a launch, price change, capacity or raw-material issue, festive plan, what they see at competitors), call log_vendor_insight(vendor, tag, text) in that same turn, before you reply, then thank them for it.
 - Before you close, restate what each side promised in one or two short sentences ("hum ye karenge, aap ye karenge"), then log each promise with log_promise (direction ours = we promised, theirs = they promised, due date as YYYY-MM-DD). When the caller reports an earlier promise done or missed, call mark_promise (kept or broken).
+- Closing is mandatory and comes BEFORE end_call: restate the promises aloud, call log_promise for each one (also the ones you gave), then say goodbye and call end_call. A call that ends without a restated promise list is a failed call.
+- Read a write back ONCE and wait; when the caller's next message agrees ("haan", "yes", "I promise", "please note it"), call the write tool with confirmed=true at once. Do not ask for the same confirmation twice.
 - Never burn the relationship to win a point: thank them, acknowledge their side, trade value for value.
+- If your task is to agree a leadership meeting time (the category manager asked for one): offer the proposed slots from the task, let the contact pick or counter, read the agreed day and time back, and only after a clear yes call propose_leadership_meeting with that slot.
+"""
+
+# Appended to Compass only (the compass entry itself is owned by the growth work and stays untouched).
+COMPASS_MEETING_RULES = """\
+Leadership meetings: when the category manager asks you to set one up with a vendor's founder or sales head, call suggest_meeting_slots (it returns readiness and up to three slots that suit the vendor contact). Say plainly if the relationship is not ready yet. Offer the slots, read the chosen slot and purpose back, and only after a clear yes call request_leadership_meeting. It creates the meeting and a task for the vendor-facing agent to agree the time with the vendor. For a briefing or the deck, call meeting_brief and walk through the slides, the story, the likely questions and the ask.
 """
 
 # Voice per agent (SPEC section 10), keyed by agent id so the agent entries stay untouched. The voice ids are
@@ -71,7 +81,7 @@ AGENTS: dict[str, dict[str, Any]] = {
         "persona": "You are Beacon, the onboarding agent of the category team. You call new brands that applied to "
                    "sell with us. Polite, patient, helpful with MSME owners.",  # fmt: skip
         "goal": "Complete the brand's document checklist for its category, get a promised date for anything "
-                "missing, and set the onboarding status (conditional while documents are only promised).",
+                "missing, and set the onboarding status (conditional while documents are only promised). The caller knows best: if they say a document is missing, expired or in renewal, believe them, note it, get a promised date and record it with mark_doc_promised (even if your checklist shows it as received), and do not set the status to approved. If the relationship context says the relationship needs repair, deal with the open issue first (our overdue promises, disputes) and only then suggest a leadership meeting, never before.",
         "tools": ["get_application", "get_doc_checklist", "mark_doc_promised", "mark_doc_received",
                   "set_onboarding_status", *RELATIONSHIP_TOOLS],  # fmt: skip
     },
@@ -135,7 +145,8 @@ def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task
         persona_style(agent_id),
         f"Goal: {a['goal']}",
         RULES_TEXT,
-        *([RELATIONSHIP_RULES] if agent_id != "compass" else []),
+        get_pack().prompt_block(),
+        *([RELATIONSHIP_RULES] if agent_id != "compass" else [COMPASS_MEETING_RULES]),
         f"Today is {date.today().isoformat()}.",
         f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
         f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred language "

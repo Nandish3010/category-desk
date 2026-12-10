@@ -28,6 +28,9 @@ COLUMNS_G: dict[str, list[str]] = {
     "g_campaigns": ["id", "segment_id", "sku_id", "channel", "copy", "offer", "forecast", "status", "created_ts",
                     "launched_ts", "results"],  # fmt: skip
     "g_plans": ["id", "subcategory", "budget_inr", "horizon_weeks", "plan", "ts"],
+    # deal-summary emails to brands (prototype outbox): the confirm link turns a held package into a booked one
+    "g_outbox": ["id", "kind", "package_id", "brand_id", "to_name", "to_counterparty_id", "subject", "body", "token", "status",
+                 "call_id", "call_ended_ts", "created_ts", "confirmed_ts", "data"],  # fmt: skip
 }
 
 JSON_G: dict[str, set[str]] = {
@@ -38,6 +41,7 @@ JSON_G: dict[str, set[str]] = {
     "g_packages": {"items", "expected", "quote"},
     "g_campaigns": {"copy", "offer", "forecast", "results"},
     "g_plans": {"plan"},
+    "g_outbox": {"data"},
 }
 
 # SQLite column affinities (columns not listed here are TEXT)

@@ -146,9 +146,9 @@ class GrowthCompassScript:
             e = p["expected"]
             ask = p["vendor_asks"][0] if p["vendor_asks"] else None
             risk = p["risks"][0] if p["risks"] else "no major risk"
-            return [("say", f"Here is the plan for treats with {p['budget_text']}. {p['target']['text']}. Push {len(p['push_list'])} SKUs: {names}. "
-                            f"Biggest placements: {split}. Expected incremental revenue {e['incremental_revenue_text']}, about {e['covers_target_pct']}% of what we need, "
-                            f"and net margin {calc.inr(e['net_margin_after_spend_inr'])} after spend, {calc.inr(e['net_margin_if_vendors_cofund_inr'])} if vendors co-fund. "
+            return [("say", f"Here is the plan for treats. {p['advice']} {p['target']['text']}. Push {len(p['push_list'])} SKUs: {names}. "
+                            f"Biggest placements: {split}. Expected incremental revenue {e['incremental_revenue_text']}, about {e['covers_target_pct']}% of what we need. "
+                            f"Vendor co-funding would be extra upside of about {p['vendor_cofunding']['upside_text']}, not counted above. "
                             f"Main risk: {risk} "
                             + (f"Vendor ask: {ask['ask']} " if ask else "") + "Want me to line up the PawPure pitch, a customer campaign, or the Anchor task?")]  # fmt: skip
         return [("say", "Understood. I can build a growth plan, pick brands to pitch, run a customer campaign, or hand a task to Anchor. Which one?")]
@@ -180,8 +180,9 @@ class GrowthCompassScript:
             if not r.get("ok"):
                 return [("say", f"I could not book it: {r.get('error')}")]
             self.stage = 4
-            return [("say", f"Booked: {r['slots_booked']} slots for {r['booked_revenue_text']}. I will email you the proposal summary today. Thank you, goodbye."),
-                    ("end", f"Booked {r['slots_booked']} slots for {r['booked_revenue_text']}")]  # fmt: skip
+            return [("say", f"I have held those {r['slots_held']} slots for you for 48 hours at {r['held_revenue_text']}. You will get a deal-summary email within minutes of this call "
+                            "with a confirm link, and it is booked once you confirm. Thank you, goodbye."),
+                    ("end", f"Held {r['slots_held']} slots for {r['held_revenue_text']}, awaiting the brand's email confirmation")]  # fmt: skip
         if _has(low, ["roi", "low", "didn't work", "did not work", "last time", "worked"]):
             pkg = self.data.get("pkg")
             if not pkg:
@@ -192,7 +193,7 @@ class GrowthCompassScript:
             self.data["test"] = r["package_id"]
             w = self.data.get("worst") or {}
             return [("say", f"That is fair. On {w.get('asset')} raw return looked like {w.get('roas')}x but only {w.get('incremental_roas')}x was incremental; this package avoids it. "
-                            f"If you prefer, start with a test of {r['list_price_text']}: {', '.join(i['label'] for i in r['items'])}, and we only continue if incremental return is at least 2x.")]  # fmt: skip
+                            f"If you prefer, start with a test of {r['opening_price_text']}: {', '.join(i['label'] for i in r['items'])}, and we only continue if incremental return is at least 2x.")]  # fmt: skip
         pct = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)", low)
         if pct or _has(low, ["discount", "cheaper", "reduce", "better price"]):
             pkg = self.data.get("pkg")
@@ -201,13 +202,12 @@ class GrowthCompassScript:
             d = float(pct.group(1)) if pct else 10.0
             r = self.tool("quote_package", package=pkg, discount_pct=d)
             if r.get("approval_required"):
-                mx = r["max_discount_without_approval_pct"]
-                r2 = self.tool("quote_package", package=pkg, discount_pct=mx - 0.1 if mx > 0.1 else 0)
+                r2 = self.tool("quote_package", package=pkg, discount_pct=r["suggested_counter_discount_pct"])
                 self.stage = 3
-                return [("say", f"At {d:g}% off we would be below our rate-card floor price, so that needs my category manager's OK; I will come back to you on it. "
-                                f"What I can do right now is {r2.get('discount_pct'):g}% off, {r2.get('net_total_text')} for the package. Shall I book it at that?")]  # fmt: skip
+                return [("say", f"At {d:g}% off we would be below the lowest price I can offer on my own, so that needs my category manager's sign-off, a rate-card floor price decision; I will come back to you on it. "
+                                f"What I can do right now is {r2.get('discount_pct'):g}% off, {r2.get('net_total_text')} for the package. Shall I hold it at that?")]  # fmt: skip
             self.stage = 3
-            return [("say", f"I can do {d:g}% off: {r['net_total_text']} instead of {r['list_total_text']}. Shall I book it?")]
+            return [("say", f"I can do {d:g}% off: {r['net_total_text']} instead of {r['opening_price_text']}. Shall I hold those slots?")]
         amt = _amount(text)
         if amt or _has(low, ["budget", "package", "what do you"]):
             budget = amt or self.data.get("budget") or 150_000
@@ -222,14 +222,14 @@ class GrowthCompassScript:
             seg = next((i["target_segment"] for i in r["items"] if i.get("target_segment")), None)
             e = r["expected"]
             self.stage = 2
-            return [("say", f"Here is what I would do for {r['list_price_text']}: {parts}"
+            return [("say", f"Here is what I would do for {r['opening_price_text']}: {parts}"
                             + (f", with the messaging sent to {seg['name'].lower()} ({seg['size']} customers)" if seg else "")
                             + f". Expected reach {e['reach_total']:,} impressions and messages, about {e['orders']} orders and {e['incremental_roas']}x incremental return, based on your own history. "
                               "How does that sound?")]  # fmt: skip
         if self.stage == 2 and _yes(low):
             r = self.tool("quote_package", package=self.data["pkg"], discount_pct=0)
             self.stage = 3
-            return [("say", f"Then to confirm: the package for {r['net_total_text']}. Shall I book those slots?")]
+            return [("say", f"Then to confirm: the package for {r['net_total_text']}. Shall I hold those slots?")]
         if _has(low, END):
             return [("say", "Thank you for your time. Goodbye."), ("end", "Pitch call ended")]
         return [("say", "Understood. Tell me your budget and I will put a package together.")]

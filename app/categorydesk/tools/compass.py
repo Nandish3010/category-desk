@@ -221,24 +221,24 @@ def build_asset_package(ctx: CallContext, brand: str, budget_inr: int, smaller_t
     """
     r = service.build_asset_package(brand, int(budget_inr), bool(smaller_test))
     if r.get("ok"):
-        r["_title"] = f"build_asset_package {r['brand']} {r['list_price_text']} ({len(r['items'])} slots)"
+        r["_title"] = f"build_asset_package {r['brand']} {r['opening_price_text']} ({len(r['items'])} slots)"
     return r
 
 
 @tool()
 def quote_package(ctx: CallContext, package: str, discount_pct: float = 0.0) -> dict[str, Any]:
-    """Quote a package at list price or with the discount the brand asks for. Below the rate-card floor it is not quoted: it goes to the category manager for approval.
+    """Quote a package at its opening price, or with the discount the brand asks for (a percent off the opening price). Below the lowest price we can offer on our own it is not quoted: it goes to the category manager for approval.
 
     Args:
         package: Package id from build_asset_package.
-        discount_pct: Discount the brand asked for, as a percent; 0 for list price.
+        discount_pct: Discount the brand asked for, as a percent off the opening price; 0 for the opening price.
     """
     return service.quote_package(ctx, package, float(discount_pct))
 
 
 @tool(write=True)
 def book_assets(ctx: CallContext, package: str, confirmed: bool = False) -> dict[str, Any]:
-    """Book a quoted package: marks its slots sold. Read the package and price back to the brand and get a clear yes first.
+    """After the brand's spoken yes, HOLD the package's slots for 48 hours. This is not a booking: the brand gets a deal-summary email right after the call and the booking is final when they confirm it. Read the package and price back and get a clear yes first.
 
     Args:
         package: Package id from build_asset_package.

@@ -109,6 +109,39 @@ def test_client_stop_ends_call_cleanly():
     assert S().one("brand_applications", {"id": "APP-PAW"})["status"] == "conditional"
 
 
+def _assert_clean_close(ws):
+    """After call_ended: a final `closing` message, then a normal close frame (1000), never an abrupt drop."""
+    import pytest
+    from starlette.websockets import WebSocketDisconnect
+
+    m = ws.receive_json()
+    assert m == {"type": "closing", "code": 1000, "reason": "call ended", "call_id": m["call_id"]}
+    with pytest.raises(WebSocketDisconnect) as e:
+        ws.receive_json()
+    assert e.value.code == 1000
+
+
+def test_server_closes_cleanly_after_end_call():
+    with TestClient(app) as c, c.websocket_connect("/ws/call") as ws:
+        ws.send_json({"type": "start", "agent": "compass", "counterparty_id": "MGR-01"})
+        ws.receive_json()
+        drain_until(ws, "transcript")
+        say(ws, "bye")  # the agent decides to end the call (end_call tool): no client stop is sent
+        seen = drain_until(ws, "call_ended")
+        assert any(m["type"] == "tool" and m["name"] == "end_call" for m in seen)
+        _assert_clean_close(ws)
+
+
+def test_server_closes_cleanly_after_client_stop():
+    with TestClient(app) as c, c.websocket_connect("/ws/call") as ws:
+        ws.send_json({"type": "start", "agent": "harbor", "counterparty_id": "DRV-07"})
+        ws.receive_json()
+        drain_until(ws, "transcript")
+        ws.send_json({"type": "stop"})
+        drain_until(ws, "call_ended")
+        _assert_clean_close(ws)
+
+
 def test_unknown_agent_errors():
     with TestClient(app) as c, c.websocket_connect("/ws/call") as ws:
         ws.send_json({"type": "start", "agent": "nope", "counterparty_id": "X"})

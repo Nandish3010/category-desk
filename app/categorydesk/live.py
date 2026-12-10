@@ -12,6 +12,7 @@ Audio in: PCM16 16 kHz; audio out: PCM16 24 kHz.
 from __future__ import annotations
 
 import asyncio
+import os
 import time
 from typing import Any
 
@@ -22,8 +23,14 @@ from . import agents, config
 from .session import CallContext, Transcriber, iter_client, safe_send_bytes
 from .tools import common
 
-SILENCE_MS = 500  # server VAD silence that ends the caller's turn (docs: 500-800 ms; default about 800)
+SILENCE_MS = int(os.environ.get("VAD_SILENCE_MS", "700"))  # server VAD silence that ends the caller's turn (docs: 500-800 ms; default about 800)
+START_SENSITIVITY = os.environ.get("VAD_START_SENSITIVITY", "default").lower()  # default | low | high: how readily noise starts a "caller is speaking" (and so a barge-in)
 END_GRACE_S = 8.0  # after end_call, wait this long for the goodbye to finish
+
+
+def _start_sensitivity() -> dict[str, Any]:
+    sens = {"low": types.StartSensitivity.START_SENSITIVITY_LOW, "high": types.StartSensitivity.START_SENSITIVITY_HIGH}.get(START_SENSITIVITY)
+    return {"start_of_speech_sensitivity": sens} if sens else {}
 
 
 def build_config(system_instruction: str, tool_names: list[str], voice: str | None = None,
@@ -41,7 +48,8 @@ def build_config(system_instruction: str, tool_names: list[str], voice: str | No
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
         realtime_input_config=types.RealtimeInputConfig(
-            automatic_activity_detection=types.AutomaticActivityDetection(disabled=False, silence_duration_ms=SILENCE_MS),
+            automatic_activity_detection=types.AutomaticActivityDetection(
+                disabled=False, silence_duration_ms=SILENCE_MS, **_start_sensitivity()),
             activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
         ),
         context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),

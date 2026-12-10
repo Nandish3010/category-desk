@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from . import config, db, rules
@@ -370,6 +370,80 @@ def summary_text(cp_id: str, ops: Ops | None = None) -> str:
     return "\n".join(lines)
 
 
+# ---------------- meetings requested by the category manager ----------------
+
+_DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_AMPM = re.compile(r"(\d{1,2})(?::\d\d)?\s*(am|pm)", re.I)
+
+
+def pending_meeting(vendor_id: str, ops: Ops | None = None) -> dict | None:
+    """A meeting the category manager asked for that the vendor has not agreed a time for yet (status proposed)."""
+    ops = ops or get_store()
+    return next((m for m in reversed(ops.find("meetings", {"vendor_id": vendor_id}, order_by="ts")) if m["status"] == "proposed"), None)
+
+
+def vendor_agent_for(vendor_id: str, ops: Ops | None = None) -> str:
+    """Vendor-facing agent that should agree the time: Beacon while the brand is still being onboarded, else Anchor."""
+    ops = ops or get_store()
+    v = ops.get("vendors", vendor_id)
+    apps = [a for a in ops.find("brand_applications") if v and a["brand"].lower() == v["name"].lower()]
+    return "beacon" if any(a["status"] in ("new", "conditional") for a in apps) else "anchor"
+
+
+def _pref_hour(best_time: str) -> int:
+    t = (best_time or "").lower()
+    m = _AMPM.search(t)
+    if m:
+        h = int(m.group(1)) % 12 + (12 if m.group(2).lower() == "pm" else 0)
+        return max(10, min(17, h + (1 if "after" in t else 0)))
+    return 11 if "morning" in t else 17 if "evening" in t else 16
+
+
+def _day_prefs(best_time: str) -> tuple[set[int], set[int]]:
+    """(allowed weekdays, avoided weekdays) from free text such as 'Tuesday to Thursday mornings; avoid Monday'."""
+    t = (best_time or "").lower()
+    avoid = {i for i, d in enumerate(_DAYS) if re.search(rf"avoid\s+{d}", t)}
+    m = re.search(r"(\w+day)\s+to\s+(\w+day)", t)
+    allowed = set(range(5))
+    if m and m.group(1) in _DAYS and m.group(2) in _DAYS:
+        a, b = _DAYS.index(m.group(1)), _DAYS.index(m.group(2))
+        allowed = set(range(a, b + 1)) if a <= b else allowed
+    return allowed, avoid
+
+
+def _slot_label(d: date, hour: int) -> str:
+    return f"{d:%A} {d.day} {d:%b}, {hour % 12 or 12} {'pm' if hour >= 12 else 'am'}"
+
+
+def suggest_slots(vendor_id: str, when: str = "", today: date | None = None, ops: Ops | None = None) -> list[dict[str, str]]:
+    """Up to three weekday slots that suit the vendor contact (best time to call), from the hint ('next week', 'Tuesday')."""
+    ops = ops or get_store()
+    today = today or date.today()
+    contact = vendor_contact(vendor_id, ops)
+    best = (ops.get("relationships", contact["id"]) or {}).get("best_time", "") if contact else ""
+    allowed, avoid = _day_prefs(best)
+    hint = (when or "").lower()
+    start = today + timedelta(days=1)
+    if "next week" in hint:
+        start = today + timedelta(days=7 - today.weekday())
+    named = next((i for i, d in enumerate(_DAYS) if d in hint), None)
+    hour = _pref_hour(best)
+    valid = []
+    for n in range(28):
+        d = start + timedelta(days=n)
+        if d.weekday() >= 5 or d.weekday() in avoid or d.weekday() not in allowed:
+            continue
+        if named is not None and d.weekday() != named and not valid:
+            continue
+        valid.append(d)
+        if "next week" in hint and d.weekday() == 4:
+            break
+        if len(valid) >= 5:
+            break
+    picks = valid[::2][:3] if len(valid) >= 5 else valid[:3]
+    return [{"label": _slot_label(d, hour), "date": d.isoformat(), "time": f"{hour:02d}:00"} for d in picks]
+
+
 # ---------------- meeting brief ----------------
 
 
@@ -455,6 +529,73 @@ def _asset_roi(vendor_name: str, ops: Ops) -> float | None:
     return round(inc / spend, 2) if spend else None
 
 
+def deck_outline(f: dict[str, Any]) -> list[dict[str, Any]]:
+    """Slide skeleton for the meeting deck: titles and, for each slide, the numbers from Python. Gemini only writes
+    the key point and the story around these; the numbers shown to the manager are always these ones."""
+    st, h, t, cat = f["stats"], f["health"], f["terms"] or {}, f["category"]
+    neg = rules.playbook()["negotiation"]
+    s1 = [f"Relationship health {h['score']}/100 ({h.get('band')})" if h.get("score") is not None else "",
+          f"{f['po_count']} purchase orders on record",
+          f"Fill rate {st['fill_pct']}%" + (f" (category {cat['fill_pct']}%)" if cat else "") if st.get("fill_pct") else "",
+          f"On-time dispatch {st['on_time_pct']}%" if st.get("on_time_pct") is not None else ""]  # fmt: skip
+    s2 = [f"Orders with us up {st['qty_growth_pct']}% over recent deliveries" if st.get("qty_growth_pct") is not None else "",
+          f"{f['share_of_category_pct']}% of our category purchases by volume" if f.get("share_of_category_pct") is not None else ""]  # fmt: skip
+    s3 = [f"Platform asset campaigns returned {f['asset_roi']}x incremental revenue per rupee spent"] if f.get("asset_roi") else []
+    s5 = []
+    if t:
+        s5 = [f"Margin today {t['margin_pct']}% against our {neg['margin_target_pct']}% target",
+              f"Credit days today {t['credit_days']} against our {neg['max_credit_days']}-day limit",
+              f"Promo funding today {t['promo_funding_pct']}% against our {neg['promo_funding_target_pct']}% target"]  # fmt: skip
+    slides = [
+        {"id": "standing", "title": "Where the partnership stands", "numbers": [x for x in s1 if x]},
+        {"id": "growth", "title": "Growing together", "numbers": [x for x in s2 if x]},
+        {"id": "platform", "title": "What the platform delivered for you", "numbers": s3},
+        {"id": "heard", "title": "What we heard from you", "numbers": [f"[{i['tag']}] {i['text']}" for i in f["insights_received"][:3]]},
+        {"id": "plan", "title": "A joint plan for next quarter", "numbers": s5},
+        {"id": "ask", "title": "Our ask", "numbers": list(f["our_asks"][:3])},
+    ]  # fmt: skip
+    keep = [x for x in slides if x["numbers"] or x["id"] in ("standing", "plan", "ask")]
+    return keep
+
+
+def mock_presentation(f: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic presentation prep: used offline and as the fallback when the text model is unavailable."""
+    name = f["vendor"]["name"]
+    h = f["health"]
+    outline = deck_outline(f)
+    kp = {
+        "standing": f"{name} is a {h.get('band', 'steady')} partner today; start from what is working.",
+        "growth": "Volume with us is growing; this is the base for a bigger plan.",
+        "platform": "Our platform assets already pay back for you; more visibility compounds that.",
+        "heard": "Show we listened: connect what they told us to what we will do.",
+        "plan": "Frame the next quarter as their upside, then bring in our terms.",
+        "ask": "Close on one clear ask and a date.",
+    }  # fmt: skip
+    asks = f["our_asks"][:2]
+    the_ask = " ".join(asks) if asks else f"Agree a joint growth plan with {name} for next quarter and a date to review it."
+    weak = sorted(h.get("drivers", []), key=lambda d: d["score"])[:1]
+    qs = [
+        {"question": "What do you want from us?", "answer": the_ask},
+        {"question": "What is in it for us?",
+         "answer": f"A joint plan: priority visibility on the platform for {name}. " + (f["impress_numbers"][0] + "." if f["impress_numbers"] else "")},  # fmt: skip
+        {"question": "How do we compare with other brands?",
+         "answer": "We cannot share other brands' data, margins or prices. We can show your own trend and anonymised category averages."},
+    ]
+    if weak and weak[0]["score"] < 70:
+        qs.insert(1, {"question": f"Why was {weak[0]['label'].lower()} a concern?",
+                      "answer": f"It stands at {weak[0]['display']}. We would like to agree a fix and a date together."})  # fmt: skip
+    ours = [p["text"] for p in f["open_promises"] if p["direction"] == "ours"]
+    if ours:
+        qs.append({"question": "What about what you promised us?", "answer": "We own these and will close them: " + "; ".join(ours[:3]) + "."})
+    return {
+        "story": f"{name} and we have built a working partnership (health {h.get('score')}/100). The platform is helping them grow, "
+                 "so the story is: here is what we achieved together, here is the bigger plan, here is what we need to make it happen.",  # fmt: skip
+        "slides": [{"title": sl["title"], "key_point": kp[sl["id"]], "numbers": sl["numbers"]} for sl in outline],
+        "likely_questions": qs,
+        "the_ask": the_ask,
+    }
+
+
 def mock_brief(f: dict[str, Any]) -> dict[str, Any]:
     name = f["vendor"]["name"]
     nums = f["impress_numbers"] or ["Relationship is new; lead with listening."]
@@ -472,6 +613,7 @@ def mock_brief(f: dict[str, Any]) -> dict[str, Any]:
             "pitfalls": [f"Do not open with price. Weak spot to handle gently: {d['label']} ({d['display']})" for d in h.get("drivers", [])[:1]]
             + ["Never quote other brands' numbers, margins or prices."],  # fmt: skip
         },
+        "presentation": mock_presentation(f),
     }
 
 
@@ -493,9 +635,35 @@ BRIEF_SCHEMA = {
             },
             "required": ["three_numbers", "joint_growth_proposal", "recognition", "pitfalls"],
         },
+        "presentation": {
+            "type": "OBJECT",
+            "properties": {
+                "story": {"type": "STRING"},
+                "slides": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "key_point": {"type": "STRING"}},
+                                                      "required": ["title", "key_point"]}},
+                "likely_questions": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {"question": {"type": "STRING"}, "answer": {"type": "STRING"}},
+                                                                "required": ["question", "answer"]}},
+                "the_ask": {"type": "STRING"},
+            },
+            "required": ["story", "slides", "likely_questions", "the_ask"],
+        },
     },
-    "required": ["headline", "business_with_us", "what_they_told_us", "our_asks", "their_asks", "how_to_impress"],
+    "required": ["headline", "business_with_us", "what_they_told_us", "our_asks", "their_asks", "how_to_impress", "presentation"],
 }
+
+
+def _merge_presentation(model_p: dict[str, Any] | None, facts: dict[str, Any]) -> dict[str, Any]:
+    """Model text over the Python outline: the slide numbers always come from Python, whatever the model wrote."""
+    base = mock_presentation(facts)
+    if not isinstance(model_p, dict):
+        return base
+    slides = []
+    for i, sl in enumerate(base["slides"]):
+        ms = (model_p.get("slides") or [])[i] if i < len(model_p.get("slides") or []) else {}
+        slides.append({"title": sl["title"], "key_point": (ms.get("key_point") or sl["key_point"]).strip(), "numbers": sl["numbers"]})
+    qs = [q for q in (model_p.get("likely_questions") or []) if q.get("question") and q.get("answer")]
+    return {"story": model_p.get("story") or base["story"], "slides": slides, "likely_questions": qs or base["likely_questions"],
+            "the_ask": model_p.get("the_ask") or base["the_ask"]}
 
 
 def write_brief(facts: dict[str, Any]) -> dict[str, Any]:
@@ -512,12 +680,18 @@ def write_brief(facts: dict[str, Any]) -> dict[str, Any]:
             "You prepare a one-page brief for our category head before a leadership meeting with a vendor's senior "
             "management. Use ONLY the facts below; never invent a number. Include 'how_to_impress': the 3 numbers that "
             "show the partnership works for THEM, a joint growth proposal framed as their upside, what to recognise, and "
-            "pitfalls to avoid. Never include another brand's data, margins or prices. Keep every item one short line.\n\n"
-            + json.dumps({k: v for k, v in facts.items() if k != "impress_candidates"}, ensure_ascii=False, default=str)
+            "pitfalls to avoid. Never include another brand's data, margins or prices. Keep every item one short line.\n"
+            "Also write 'presentation' prep for the meeting deck: 'slides' must be exactly the slides in deck_outline, same order, "
+            "with a one-line key_point each (their numbers are added by the system; do not write new numbers); 'story' is the "
+            "story to tell in three or four sentences; 'likely_questions' are 4 to 5 questions the vendor's leadership may ask, "
+            "each with an answer that uses only the facts; 'the_ask' is the single ask to close on.\n\n"
+            + json.dumps({**{k: v for k, v in facts.items() if k != "impress_candidates"}, "deck_outline": deck_outline(facts)},
+                         ensure_ascii=False, default=str)
         )
         resp = client.models.generate_content(model=s.model_text, contents=prompt, config=types.GenerateContentConfig(
             response_mime_type="application/json", response_schema=BRIEF_SCHEMA))  # fmt: skip
         out = json.loads(resp.text)
+        out["presentation"] = _merge_presentation(out.get("presentation"), facts)
         out["source"] = s.model_text
         return out
     except Exception as e:  # never fail the call or the console because the text model hiccuped
@@ -529,7 +703,7 @@ def get_brief(vendor_id: str, refresh: bool = False, ops: Ops | None = None) -> 
     ops = ops or get_store()
     meeting = next((m for m in reversed(ops.find("meetings", {"vendor_id": vendor_id}, order_by="ts"))
                     if m["status"] in ("scheduled", "proposed")), None)  # fmt: skip
-    if meeting and meeting.get("brief") and not refresh:
+    if meeting and meeting.get("brief") and meeting["brief"].get("presentation") and not refresh:
         return {"facts": brief_facts(vendor_id, ops), "brief": meeting["brief"], "meeting": meeting}
     facts = brief_facts(vendor_id, ops)
     brief = write_brief(facts)

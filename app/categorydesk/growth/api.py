@@ -2,14 +2,34 @@
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
 
+from .. import clock
 from ..store import get_store
 from . import calc, service
 
 router = APIRouter(prefix="/api/growth", tags=["growth"])
+adsales_router = APIRouter(prefix="/api/adsales", tags=["adsales"])
+
+
+@adsales_router.get("/confirm/{token}", response_class=HTMLResponse)
+def confirm(token: str) -> HTMLResponse:
+    """The brand's second confirmation: the link in the deal-summary email turns the held slots into a booking."""
+    r = service.confirm_booking(token)
+    ok = bool(r.get("ok"))
+    detail = ""
+    if ok and r.get("placements"):
+        detail = "<ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in r["placements"]) + f"</ul><p>Price: {html.escape(r['net_total_text'])}</p>"
+    page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Booking confirmation</title>"
+            f"<body style='font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem'>"
+            f"<h1>{'Booking confirmed' if ok else 'Could not confirm'}</h1>"
+            f"<p>{html.escape(str(r.get('brand') or ''))} {html.escape(str(r.get('package_id') or ''))}</p>"
+            f"<p>{html.escape(r['message'])}</p>{detail}<p style='color:#666'>Category Desk: prototype, synthetic data.</p></body>")
+    return HTMLResponse(page, status_code=200 if ok else 404 if r.get("status") == "unknown" else 410)
 
 
 @router.get("/plan")
@@ -52,22 +72,33 @@ def adsales() -> dict[str, Any]:
     for s in d.slots:
         if s["status"] == "sold" and s["month"] == month:
             sold_by_brand[names.get(s["brand_id"], s["brand_id"])] = sold_by_brand.get(names.get(s["brand_id"], s["brand_id"]), 0) + (s["sold_price_inr"] or 0)
-    booked_via_compass = sum((s["sold_price_inr"] or 0) for s in d.slots if s["package_id"])
+    booked_via_compass = sum((s["sold_price_inr"] or 0) for s in d.slots if s["package_id"] and s["status"] == "sold")
+    held_value = sum((s["sold_price_inr"] or 0) for s in d.slots if s["package_id"] and s["status"] == "held")
     pipeline = []
     picks = {p["brand_id"]: p for p in calc.pick_brands(d)}
     for b in d.brands:
         pk = [p for p in d.packages if p["brand_id"] == b["id"] and not p["id"].endswith("-T")]
         latest = pk[-1] if pk else None
-        price = calc.price_package(latest["items"], 0) if latest else None
+        price = (latest["expected"] or {}).get("price") if latest else None
+        pricing = calc.classify_brand(d, b)
+        hold = ((latest or {}).get("quote") or {}).get("hold") or {}
         pipeline.append({"brand": b["name"], "pitch_score": picks[b["id"]]["pitch_score"], "stage": picks[b["id"]]["pipeline_stage"],
                          "suggested_budget_inr": picks[b["id"]]["suggested_budget_inr"], "why": picks[b["id"]]["reasons"][:2],
                          "package_id": latest["id"] if latest else None,
                          "package_status": latest["status"] if latest else None,
-                         "package_list_inr": price["list_total_inr"] if price else None,
+                         "package_list_inr": price["open_total_inr"] if price else None,
+                         "brand_type": pricing["type"], "type_reasons": pricing["reasons"],
+                         "price_points_pct": {"open": pricing["open_pct"], "target": pricing["target_pct"], "walk_away": pricing["walk_away_pct"]},
+                         "hold_expires_ts": hold.get("hold_expires_ts"),
                          "package_net_inr": (latest["quote"] or {}).get("net_total_inr") if latest else None,
                          "contact": b.get("mkt_counterparty_id")})  # fmt: skip
     pipeline.sort(key=lambda r: -r["pitch_score"])
+    outbox = [{k: m[k] for k in ("id", "kind", "package_id", "to_name", "subject", "body", "status", "call_ended_ts", "created_ts", "confirmed_ts")}
+              | {"confirm_path": (m.get("data") or {}).get("confirm_path"),
+                 "minutes_after_call_end": round((clock.parse(m["created_ts"]) - clock.parse(m["call_ended_ts"])).total_seconds() / 60, 1)}
+              for m in get_store().find("g_outbox", order_by="created_ts", desc=True)]  # fmt: skip
     return {"month": month, "inventory": inv, "sold_by_brand": sold_by_brand, "booked_via_compass_inr": booked_via_compass,
+            "held_value_inr": held_value, "outbox": outbox,
             "pipeline": pipeline, "total_sold_inr": inv["booked_revenue_inr"], "unsold_value_inr": inv["unsold_value_inr"]}  # fmt: skip
 
 

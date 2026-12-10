@@ -151,7 +151,8 @@ function renderCp() {
   const sel = clear($('cpSelect'));
   for (const c of cps) { const nm = c.name || c.id; sel.append(h('option', { value: c.id }, c.kind && !nm.includes('(') ? `${nm} (${c.kind})` : nm)); }
   if (!cps.length) sel.append(h('option', { value: '' }, 'no counterparties'));
-  const DEF = { compass: 'MGR-01', beacon: 'PAWPURE', anchor: 'PAWPURE', harbor: 'DRV-07' };
+  const bc = (S.pack && S.pack.default_brand_cp) || 'PAWPURE', dc = (S.pack && S.pack.default_driver_cp) || 'DRV-07';
+  const DEF = { compass: 'MGR-01', beacon: bc, anchor: bc, harbor: dc };
   const want = (S.cpByAgent && S.cpByAgent[S.agent]) || DEF[S.agent];
   S.cp = cps.some((c) => c.id === want) ? want : (cps[0] ? cps[0].id : '');
   sel.value = S.cp;
@@ -453,9 +454,12 @@ function finishCall() {
 }
 
 /* ---------- init ---------- */
+async function loadPack() { // category pack (CATEGORY_PACK): label in the top bar, default contacts
+  try { S.pack = await api('GET', '/api/pack'); const b = $('packBadge'); b.textContent = 'category: ' + S.pack.name; b.title = 'Subcategories: ' + Object.values(S.pack.subcategories).join(', '); } catch (e) { /* optional */ }
+}
 (async function init() {
   renderCallUi(); renderLatency();
-  await Promise.all([loadAgents(), loadState()]);
+  await Promise.all([loadAgents(), loadState(), loadPack()]);
   connectEvents();
   renderAll(); renderPills(); renderCp();
 })();

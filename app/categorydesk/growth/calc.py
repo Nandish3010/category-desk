@@ -7,6 +7,7 @@ Everything here is pure Python over plain dicts (no store, no network, no model)
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -19,7 +20,9 @@ MARKETABILITY_WEIGHTS = {"demand": 0.22, "margin": 0.18, "stock": 0.15, "repeat"
 MIN_USEFUL_IROAS = 1.5  # an asset below this incremental ROAS is not worth buying for the brand
 BLOCK_COVER_DAYS = 10  # below this cover a SKU is not pushed until it is restocked
 CATEGORY_FOCUS_HAIRCUT = 0.8  # asset history is blended across categories; only this share lands in the pushed subcategory
-SATURATION = 0.25  # expected iROAS falls by up to 25% as a slot cap is used up
+SAT_PACE_MULT = 3.0  # per placement, marginal iROAS falls by 1/e each time spend rises by this many multiples of the brand's usual pace
+BENCH_PACE_HAIRCUT = 0.5  # a brand that never ran an asset is assumed to absorb half the average brand's pace
+STEP_INR = 1000  # budget is placed in steps of this size, always on the placement with the best marginal return
 DEFAULT_MARGIN_PCT = 32.0
 CHANNEL_LIMITS = {"whatsapp": 350, "push": 110, "email": 600, "in_app": 120}
 MAX_OFFER_PCT = 15.0
@@ -478,48 +481,70 @@ def growth_plan(d: Data, sub: str, budget: int, horizon_weeks: int = 4, n_skus: 
         per_brand[c["brand_id"]] = per_brand.get(c["brand_id"], 0) + 1
         if len(picks) == n_skus:
             break
-    # brand weights: sum of push scores of its picked SKUs
+    # Candidate brand x asset placements. Spend on each follows a diminishing-returns curve fitted to history:
+    # incremental revenue(s) = iROAS * S * (1 - exp(-s / S)), where S is how much the brand can absorb on that asset
+    # (its own run-rate per 4 weeks, scaled to the horizon, times SAT_PACE_MULT). A rupee is only placed while the
+    # incremental gross margin it still earns (marginal iROAS x focus haircut x margin%) is above 1.
     bw: dict[str, float] = {}
     for p in picks:
         bw[p["brand_id"]] = bw.get(p["brand_id"], 0) + p["push_score"]
-    pairs = []
-    excluded = []
-    for bid, w in bw.items():
-        ranked = best_assets(d, d.brand_by_id[bid])
-        good = [r for r in ranked if r["unsold_slots"] > 0 and (r["incremental_roas"] or 0) >= MIN_USEFUL_IROAS][:3]
-        for r in ranked:
+    pairs, excluded = [], []
+    for bid in bw:
+        brand = d.brand_by_id[bid]
+        margin = avg_margin_pct(d, bid)
+        for r in best_assets(d, brand):
+            if r["unsold_slots"] <= 0:
+                continue
+            own = [h for h in d.history if h["brand_id"] == bid and h["asset_id"] == r["asset_id"]]
+            if own:
+                pace = sum(h["spend_inr"] * 28 / max(1, h["days"]) for h in own)
+            else:
+                paces = [sum(h["spend_inr"] * 28 / max(1, h["days"]) for h in d.history if h["brand_id"] == b2 and h["asset_id"] == r["asset_id"])
+                         for b2 in {h["brand_id"] for h in d.history if h["asset_id"] == r["asset_id"]}]  # fmt: skip
+                pace = (sum(paces) / len(paces) if paces else 0) * BENCH_PACE_HAIRCUT
+            sat = max(1.0, pace * horizon_weeks / 4 * SAT_PACE_MULT)
+            m0 = (r["incremental_roas"] or 0) * CATEGORY_FOCUS_HAIRCUT * margin / 100  # gross margin per rupee on the first rupee
             if r["basis"] == "own history" and (r["incremental_roas"] or 0) < 1.0 and r["spend_inr"] >= 60_000:
-                excluded.append(f"{d.brand_by_id[bid]['name']} on {r['asset']}: only {r['incremental_roas']}x incremental ROAS "
-                                f"({r['roas']}x raw)")  # fmt: skip
-        for r in good:
-            free = unsold_slots(d, r["asset_id"])
-            cap = sum(s["rate_inr"] for s in free)
-            pairs.append({"brand_id": bid, "brand": d.brand_by_id[bid]["name"], "asset_id": r["asset_id"], "asset": r["asset"],
-                          "incremental_roas": r["incremental_roas"], "basis": r["basis"], "weight": w * r["incremental_roas"] ** 2,
-                          "cap": cap, "unsold_slots": len(free), "skus": [p["name"] for p in picks if p["brand_id"] == bid]})  # fmt: skip
-    # one asset can be wanted by several brands: they share its unsold inventory
-    by_asset: dict[str, list[dict]] = {}
-    for p in pairs:
-        by_asset.setdefault(p["asset_id"], []).append(p)
-    for lst in by_asset.values():
-        tw = sum(p["weight"] for p in lst)
-        for p in lst:
-            p["cap"] = p["cap"] * p["weight"] / tw
-    alloc, unalloc = split_budget(budget, [p["weight"] for p in pairs], [p["cap"] for p in pairs])
+                excluded.append(f"{brand['name']} on {r['asset']}: only {r['incremental_roas']}x incremental ROAS ({r['roas']}x raw)")
+            elif m0 <= 1.0 and (r["incremental_roas"] or 0) >= MIN_USEFUL_IROAS:
+                excluded.append(f"{brand['name']} on {r['asset']}: {r['incremental_roas']}x incremental ROAS at {margin:.0f}% margin "
+                                "does not pay back the spend")  # fmt: skip
+            pairs.append({"brand_id": bid, "brand": brand["name"], "asset_id": r["asset_id"], "asset": r["asset"],
+                          "incremental_roas": r["incremental_roas"], "basis": r["basis"], "margin": margin, "m0": m0, "sat": sat,
+                          "skus": [p["name"] for p in picks if p["brand_id"] == bid], "spent": 0})  # fmt: skip
+    # greedy placement: each step goes to the placement whose next rupee earns the most gross margin, and only if > 1
+    room = {a["id"]: float(sum(s["rate_inr"] for s in unsold_slots(d, a["id"]))) for a in d.assets}  # unsold inventory, at rate card
+    left = budget
+    while left > 0:
+        step = min(STEP_INR, left)
+        best, best_m = None, 1.0
+        for p in pairs:
+            if room[p["asset_id"]] < step:
+                continue
+            m = p["m0"] * math.exp(-(p["spent"] + step / 2) / p["sat"])
+            if m > best_m:
+                best, best_m = p, m
+        if best is None:
+            break
+        best["spent"] += step
+        room[best["asset_id"]] -= step
+        left -= step
+    unalloc = left
+    capacity_reached = any(room[p["asset_id"]] < STEP_INR for p in pairs if p["spent"] > 0)
     split, tot_inc, tot_gm = [], 0.0, 0.0
-    for p, a in zip(pairs, alloc, strict=True):
+    for p in pairs:
+        a = p["spent"]
         if a <= 0:
             continue
-        sat = 1 - SATURATION * (a / p["cap"] if p["cap"] else 0)
-        inc = a * p["incremental_roas"] * sat * CATEGORY_FOCUS_HAIRCUT
-        margin = avg_margin_pct(d, p["brand_id"])
-        gm = inc * margin / 100
+        inc = p["incremental_roas"] * CATEGORY_FOCUS_HAIRCUT * p["sat"] * (1 - math.exp(-a / p["sat"]))
+        gm = inc * p["margin"] / 100
         tot_inc += inc
         tot_gm += gm
         split.append({"brand": p["brand"], "asset": p["asset"], "asset_id": p["asset_id"], "budget_inr": a,
                       "share_pct": round(a / budget * 100, 1), "incremental_roas": p["incremental_roas"], "basis": p["basis"],
                       "skus": p["skus"], "expected_incremental_revenue_inr": int(round(inc)),
-                      "expected_gross_margin_inr": int(round(gm))})  # fmt: skip
+                      "expected_gross_margin_inr": int(round(gm)),
+                      "net_margin_after_spend_inr": int(round(gm - a))})  # fmt: skip
     split.sort(key=lambda x: -x["budget_inr"])
     gap_weekly = max(0, tr["prior_avg_weekly_inr"] - tr["run_rate_inr"])
     needed = gap_weekly * horizon_weeks
@@ -533,8 +558,6 @@ def growth_plan(d: Data, sub: str, budget: int, horizon_weeks: int = 4, n_skus: 
         risks.append("Some brand-asset pairs have no history for that brand; their ROAS is a discounted category benchmark.")
     if split and split[0]["budget_inr"] / budget > 0.6:
         risks.append(f"{split[0]['share_pct']}% of the budget sits on one placement ({split[0]['asset']}); watch saturation.")
-    if unalloc:
-        risks.append(f"{inr(unalloc)} could not be placed: unsold inventory on the best assets is exhausted.")
     risks.extend(excluded[:2])
     for b in cands["blocked"][:2]:
         risks.append(f"{b['name']} is excluded from the push: {b['blocked']}.")
@@ -548,7 +571,7 @@ def growth_plan(d: Data, sub: str, budget: int, horizon_weeks: int = 4, n_skus: 
         levers.append({"lever": "Close the assortment gap",
                        "detail": f"{g['subcategory'].replace('_', ' ')}: our share {g['our_share_pct']}% vs market {g['market_share_pct']}%; "
                                  "list more grain-free SKUs and give the ones we have the top placements."})  # fmt: skip
-    levers.append({"lever": "Vendor co-funding", "detail": "Ask pushed brands for promo funding and co-marketing money to stretch the budget."})
+    levers.append({"lever": "Vendor co-funding", "detail": "Ask pushed brands for promo funding and co-marketing money; this is upside on top of the plan, which already pays back without it."})
     asks = vendor_asks(d, list(bw), picks, horizon_weeks)
     exp_inc = int(round(tot_inc))
     spent = budget - unalloc
@@ -557,8 +580,22 @@ def growth_plan(d: Data, sub: str, budget: int, horizon_weeks: int = 4, n_skus: 
         b = d.brand_by_id[bid]
         unspent = max(0, (b["coop_budget_inr"] or 0) - (b["coop_spent_inr"] or 0))
         cofund += int(min(unspent, 0.5 * sum(x["budget_inr"] for x in split if x["brand"] == b["name"])))
+    net = int(round(tot_gm - spent))
+    why = ("past this point extra spend earns less margin than it costs, or the best slots are already taken" if capacity_reached
+           else "past this point extra spend earns less margin than it costs")
+    if spent <= 0:
+        advice = (f"I would not spend any of the {inr(budget)} on paid placements for this push: no placement earns back more gross margin "
+                  "than it costs. Fix stock and assortment first, and ask vendors to fund the push.")  # fmt: skip
+    elif unalloc:
+        advice = (f"I'd put {inr(spent)} of the {inr(budget)} to work; the rest doesn't pay back ({why}). "
+                  f"That earns about {inr(tot_gm)} of incremental gross margin, {inr(net)} after the spend.")  # fmt: skip
+    else:
+        advice = (f"The whole {inr(budget)} pays back: about {inr(tot_gm)} of incremental gross margin, {inr(net)} after the spend. "
+                  "Beyond this the placements would saturate.")  # fmt: skip
     return {
         "ok": True, "subcategory": sub, "budget_inr": budget, "budget_text": inr(budget), "horizon_weeks": horizon_weeks,
+        "recommended_spend_inr": spent, "recommended_spend_text": inr(spent), "held_back_inr": unalloc,
+        "held_back_text": inr(unalloc), "advice": advice,
         "situation": {**{k: tr[k] for k in ("last4_inr", "prior4_inr", "mom_pct", "run_rate_inr", "prior_avg_weekly_inr")},
                       "market_gaps": gaps},  # fmt: skip
         "target": {"weekly_inr": tr["prior_avg_weekly_inr"], "text": f"Get {sub} back to {inr(tr['prior_avg_weekly_inr'])} a week "
@@ -568,15 +605,21 @@ def growth_plan(d: Data, sub: str, budget: int, horizon_weeks: int = 4, n_skus: 
                       for p in picks],  # fmt: skip
         "budget_split": split, "unallocated_inr": unalloc,
         "expected": {"incremental_revenue_inr": exp_inc, "incremental_revenue_text": inr(exp_inc),
-                     "incremental_gross_margin_inr": int(round(tot_gm)), "net_margin_after_spend_inr": int(round(tot_gm - spent)),
-                     "vendor_cofunding_potential_inr": cofund,
-                     "net_margin_if_vendors_cofund_inr": int(round(tot_gm - spent + cofund)),
-                     "blended_incremental_roas": round(tot_inc / (budget - unalloc), 2) if budget - unalloc else None,
+                     "incremental_gross_margin_inr": int(round(tot_gm)), "incremental_gross_margin_text": inr(tot_gm),
+                     "spend_inr": spent,
+                     "net_incremental_margin_after_spend_inr": net, "net_incremental_margin_after_spend_text": inr(net),
+                     "blended_incremental_roas": round(tot_inc / spent, 2) if spent else None,
                      "covers_target_pct": round(exp_inc / needed * 100) if needed else None},  # fmt: skip
+        "vendor_cofunding": {"upside_inr": cofund, "upside_text": inr(cofund),
+                             "net_margin_if_vendors_cofund_inr": net + cofund,
+                             "note": "Separate from the plan: only if the vendor asks below succeed. The plan pays back without it."},  # fmt: skip
         "assumptions": [f"History is blended across categories, so only {int(CATEGORY_FOCUS_HAIRCUT * 100)}% of incremental revenue is "
-                        f"counted in {sub}.", f"Expected ROAS falls by up to {int(SATURATION * 100)}% as a placement's unsold inventory is used up.",
+                        f"counted in {sub}.",
+                        "Each placement has diminishing returns: marginal incremental ROAS falls by 1/e for every "
+                        f"{SAT_PACE_MULT:g}x of the brand's usual spend pace on that asset (half the average pace for assets the brand has not run).",
+                        "A rupee is placed only while the incremental gross margin it still earns (incremental ROAS x margin %) is above 1.",
                         "Budget buys unsold inventory at rate-card price.",
-                        "Net margin is gross margin on incremental revenue minus the spend; vendor co-funding (the vendor asks) closes the gap."],  # fmt: skip
+                        "Net incremental margin = gross margin on incremental revenue minus the spend. Vendor co-funding is shown separately."],  # fmt: skip
         "risks": risks, "vendor_asks": asks,
     }
 
@@ -590,8 +633,9 @@ def inventory_summary(d: Data, month: str | None = None) -> dict[str, Any]:
         sl = [s for s in d.slots if s["asset_id"] == a["id"] and (not month or s["month"] == month)]
         sold = [s for s in sl if s["status"] == "sold"]
         free = [s for s in sl if s["status"] == "unsold"]
+        held = [s for s in sl if s["status"] == "held"]
         rows.append({
-            "asset": a["name"], "asset_id": a["id"], "slots": len(sl), "sold": len(sold), "unsold": len(free),
+            "asset": a["name"], "asset_id": a["id"], "slots": len(sl), "sold": len(sold), "unsold": len(free), "held": len(held),
             "rate_card_inr": a["rate_inr"], "floor_inr": a["floor_inr"], "reach_per_slot": a["reach"], "reach_unit": a["reach_unit"],
             "sold_revenue_inr": sum(s["sold_price_inr"] or 0 for s in sold),
             "unsold_value_inr": sum(s["rate_inr"] for s in free),
@@ -600,7 +644,7 @@ def inventory_summary(d: Data, month: str | None = None) -> dict[str, Any]:
     tot_slots = sum(r["slots"] for r in rows)
     return {
         "month": month, "assets": rows, "total_slots": tot_slots, "sold": sum(r["sold"] for r in rows),
-        "unsold": sum(r["unsold"] for r in rows), "booked_revenue_inr": sum(r["sold_revenue_inr"] for r in rows),
+        "unsold": sum(r["unsold"] for r in rows), "held": sum(r["held"] for r in rows), "booked_revenue_inr": sum(r["sold_revenue_inr"] for r in rows),
         "unsold_value_inr": sum(r["unsold_value_inr"] for r in rows),
         "unsold_value_text": inr(sum(r["unsold_value_inr"] for r in rows)),
     }  # fmt: skip
@@ -636,7 +680,7 @@ def pick_brands(d: Data) -> list[dict[str, Any]]:
             reasons.append(b["moment"])
         reasons.append(f"headroom {headroom:.0f}/100 (brand is {share:.1f}% of tracked sales, search {trend:+.0f}%)")
         pk = [p for p in d.packages if p["brand_id"] == b["id"]]
-        stage = "booked" if any(p["status"] == "booked" for p in pk) else "quoted" if any(
+        stage = "booked" if any(p["status"] == "booked" for p in pk) else "held" if any(p["status"] == "verbal_yes" for p in pk) else "quoted" if any(
             p["status"] in ("quoted", "pending_approval") for p in pk) else "package built" if pk else "not pitched"
         out.append({"brand": b["name"], "brand_id": b["id"], "pitch_score": total, "reasons": reasons,
                     "marketing_contact_id": b.get("mkt_counterparty_id"), "pipeline_stage": stage,
@@ -646,21 +690,100 @@ def pick_brands(d: Data) -> list[dict[str, Any]]:
     return out
 
 
-def price_package(items: list[dict], discount_pct: float = 0.0) -> dict[str, Any]:
+# ---------------- brand type and ad-sales price points ----------------
+
+# type -> (open, aim to close, walk-away) as a percent of the rate card. Below the walk-away needs the manager.
+BRAND_TYPES: dict[str, tuple[int, int, int]] = {"premium": (130, 120, 100), "standard": (120, 100, 100), "strategic": (100, 100, 80)}
+PITCH_STYLES = {
+    "premium": "Scarcity and their own ROI: the best placements are nearly gone and they have proven returns. Open high, hold the price, "
+               "and concede only value (extra days, a bonus push, a bundle), not rupees, until the aim-to-close price.",
+    "standard": "Value and reach: what our audience gives them for the money, with their incremental numbers. Be firm on price; offer a smaller "
+                "test or a bundle rather than a discount.",
+    "strategic": "Partnership: they bring growth and new customers to the platform. Flexible and warm; propose a joint plan, trade package "
+                 "size and exclusivity for price, and concede value first.",
+}  # fmt: skip
+PREMIUM_MIN_MARKETABILITY, PREMIUM_MIN_TOP_IROAS = 68.0, 5.0
+STRATEGIC_MIN_NEW_CUSTOMER_SHARE, STRATEGIC_MIN_GROWTH_PCT = 0.35, 4.0
+
+
+def classify_brand(d: Data, brand: dict) -> dict[str, Any]:
+    """premium / standard / strategic from the brand's own data, with the reasons and the three price points.
+
+    Strategic (brings growth to the platform) wins when two of: new-customer share of its ad orders >= 35%, brand sales
+    growth >= 4% month on month, an exclusive or launch-partner moment. Premium: high marketability, proven top
+    placements (avg of best two incremental ROAS >= 5x) and a moment or a scarce best slot. Everything else is standard.
+    """
+    m = marketability_brand(d, brand, marketability_all(d))
+    hist = [r for r in d.history if r["brand_id"] == brand["id"]]
+    top2 = sorted((agg_roi([r])["incremental_roas"] or 0 for r in hist if r["spend_inr"] >= 50_000), reverse=True)[:2]
+    top_iroas = sum(top2) / len(top2) if top2 else 0.0
+    orders = sum(r["orders"] for r in hist)
+    nc_share = sum(r["new_customers"] for r in hist) / orders if orders else 0.0
+    growth = brand_sales(d, brand["id"])["mom_pct"]
+    moment = (brand.get("moment") or "").strip()
+    exclusive = "exclusive" in moment.lower()
+    ranked = best_assets(d, brand)
+    best_free = next((r for r in ranked if r["basis"] == "own history"), None)
+    scarce = bool(best_free and 0 < best_free["unsold_slots"] <= 2)
+    strategic_hits = [t for t, ok in (
+        (f"{nc_share * 100:.0f}% of its ad orders are new customers", nc_share >= STRATEGIC_MIN_NEW_CUSTOMER_SHARE),
+        (f"sales growing {growth:+.1f}% month on month", growth >= STRATEGIC_MIN_GROWTH_PCT),
+        (f"exclusive or launch partner: {moment}", exclusive),
+    ) if ok]  # fmt: skip
+    if len(strategic_hits) >= 2:
+        btype = "strategic"
+        reasons = [*strategic_hits, f"marketability {m['score']}"]
+    elif m["score"] >= PREMIUM_MIN_MARKETABILITY and top_iroas >= PREMIUM_MIN_TOP_IROAS and (moment or scarce):
+        btype = "premium"
+        reasons = [f"marketability {m['score']} (grade {m['grade']})", f"best two placements return {top_iroas:.1f}x incremental ROAS on average"]
+        if scarce and best_free:
+            reasons.append(f"{best_free['asset']} is their best placement and only {best_free['unsold_slots']} slot(s) are unsold")
+        if moment:
+            reasons.append(f"moment: {moment}")
+    else:
+        btype = "standard"
+        reasons = [f"no premium or strategic signal: marketability {m['score']}, best placements {top_iroas:.1f}x incremental ROAS",
+                   f"sales {growth:+.1f}% month on month, {nc_share * 100:.0f}% new-customer share of ad orders",
+                   "gains more from the platform's reach than it adds to the platform's growth"]  # fmt: skip
+    o, t, w = BRAND_TYPES[btype]
+    return {"type": btype, "reasons": reasons, "open_pct": o, "target_pct": t, "walk_away_pct": w, "pitch_style": PITCH_STYLES[btype]}
+
+
+def contact_role(counterparty: dict | None) -> str:
+    n = ((counterparty or {}).get("name") or "").lower()
+    if any(k in n for k in ("founder", "ceo", "owner")):
+        return "founder"
+    if "agency" in n:
+        return "agency"
+    if "head" in n or "director" in n:
+        return "marketing head"
+    return "marketing manager"
+
+
+def price_package(items: list[dict], discount_pct: float = 0.0, points: tuple[int, int, int] = BRAND_TYPES["standard"]) -> dict[str, Any]:
+    """Price a package from the rate card and a brand type's (open, target, walk-away) percentages.
+
+    `discount_pct` is off the OPENING price (what the brand was first quoted). `floor_total_inr` is the walk-away: a net below
+    it needs the category manager's approval. Never put floor_total_inr or the rate-card total in front of the model.
+    """
+    op, tp, wp = points
     list_total = sum(i["rate_inr"] for i in items)
-    floor_total = sum(i["floor_inr"] for i in items)
-    net = int(round(list_total * (1 - discount_pct / 100)))
-    max_disc = round((1 - floor_total / list_total) * 100, 1) if list_total else 0.0
-    return {"list_total_inr": list_total, "floor_total_inr": floor_total, "discount_pct": discount_pct,
-            "net_total_inr": net, "within_floor": net >= floor_total, "max_discount_pct": max_disc}  # fmt: skip
+    open_total = int(round(list_total * op / 100))
+    target_total = int(round(list_total * tp / 100))
+    floor_total = int(round(list_total * wp / 100))
+    net = int(round(open_total * (1 - discount_pct / 100)))
+    max_disc = round((1 - floor_total / open_total) * 100, 1) if open_total else 0.0
+    return {"list_total_inr": list_total, "open_total_inr": open_total, "target_total_inr": target_total, "floor_total_inr": floor_total,
+            "discount_pct": discount_pct, "net_total_inr": net, "within_floor": net >= floor_total, "max_discount_pct": max_disc,
+            "suggested_counter_discount_pct": round((1 - target_total / open_total) * 100, 1) if open_total else 0.0}  # fmt: skip
 
 
 def check_floor(price: dict[str, Any]) -> dict[str, Any]:
-    """Playbook-style check for the rate-card floor (rule id adsales.rate_card_floor)."""
+    """Playbook-style check for the walk-away price (rule id adsales.rate_card_floor). The message is for the manager's screen only."""
     ok = price["within_floor"]
-    msg = (f"Net price {inr_full(price['net_total_inr'])} is at or above the floor of {inr_full(price['floor_total_inr'])}."
-           if ok else f"Net price {inr_full(price['net_total_inr'])} is below the rate-card floor of {inr_full(price['floor_total_inr'])} "
-                      f"(a {price['discount_pct']:g}% discount; the most we can give alone is {price['max_discount_pct']:g}%).")  # fmt: skip
+    msg = (f"Net price {inr_full(price['net_total_inr'])} is at or above the walk-away price of {inr_full(price['floor_total_inr'])}."
+           if ok else f"Net price {inr_full(price['net_total_inr'])} is below the walk-away price of {inr_full(price['floor_total_inr'])} "
+                      f"(a {price['discount_pct']:g}% discount off the opening price; the most we can give alone is {price['max_discount_pct']:g}%).")  # fmt: skip
     return {"ok": ok, "rule": "adsales.rate_card_floor", "label": "rate-card floor price", "limit": price["floor_total_inr"],
             "value": price["net_total_inr"], "message": msg}  # fmt: skip
 
@@ -703,7 +826,8 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
         for i in items:
             if i["asset_id"] in ("whatsapp_broadcast", "push_notification", "email"):
                 i["target_segment"] = {"id": segment["id"], "name": segment["name"], "size": segment["size"]}
-    price = price_package(items)
+    pricing = classify_brand(d, brand)
+    price = price_package(items, 0.0, (pricing["open_pct"], pricing["target_pct"], pricing["walk_away_pct"]))
     hist_by_asset = {r["asset_id"]: agg_roi([r]) for r in d.history if r["brand_id"] == brand["id"]}
     exp_inc = exp_rev = 0.0
     n_by_asset: dict[str, int] = {}
@@ -718,8 +842,8 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
     aov = agg_roi([r for r in d.history if r["brand_id"] == brand["id"]]).get("aov_inr") or 500
     expected = {"reach_total": sum(i["reach"] for i in items), "reach_note": "impressions, messages and samples across slots; not unique customers", "orders": int(round(exp_rev / aov)),
                 "revenue_inr": int(round(exp_rev)), "incremental_revenue_inr": int(round(exp_inc)),
-                "roas": round(exp_rev / price["list_total_inr"], 2) if items else None,
-                "incremental_roas": round(exp_inc / price["list_total_inr"], 2) if items else None}  # fmt: skip
+                "roas": round(exp_rev / price["open_total_inr"], 2) if items else None,
+                "incremental_roas": round(exp_inc / price["open_total_inr"], 2) if items else None}  # fmt: skip
     # objection handling: where the brand's money did and did not work
     ranked_all = best_assets(d, brand)
     own = [r for r in ranked_all if r["basis"] == "own history"]
@@ -739,7 +863,7 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
                                            "success_threshold": "incremental ROAS of at least 2x; otherwise no follow-on commitment"}  # fmt: skip
     pid = f"PKG-{brand['id']}-{budget}-{'T' if smaller_test else 'F'}"
     return {"package_id": pid, "brand_id": brand["id"], "brand": brand["name"], "budget_inr": budget, "items": items,
-            "price": price, "expected": expected, "unspent_budget_inr": remaining, "objection_handling": objection,
+            "price": price, "pricing": pricing, "expected": expected, "unspent_budget_inr": remaining, "objection_handling": objection,
             "smaller_test": smaller_test}  # fmt: skip
 
 

@@ -334,3 +334,137 @@ def test_rest_relationship_card_and_brief():
         b = c.get(f"/api/meetings/{m['meeting_id']}/brief").json()
         assert len(b["brief"]["how_to_impress"]["three_numbers"]) == 3 and b["facts"]["health"]["score"] >= 75
         assert c.get("/api/meetings/NOPE/brief").status_code == 404
+
+
+# ---------------- leadership meetings both ways: manager asks Compass, presentation prep ----------------
+
+
+def _next_week_start():
+    from datetime import date, timedelta
+
+    t = date.today()
+    return t + timedelta(days=7 - t.weekday())
+
+
+def test_suggest_slots_respect_contact_and_hint():
+    from datetime import date
+
+    r = call("compass", "suggest_meeting_slots", cp="MGR-01", vendor="V-WHI", when="next week")
+    assert r["ok"] and r["readiness"] == "ready" and r["vendor_agent"] == "anchor" and len(r["slots"]) == 3
+    days = [date.fromisoformat(s["date"]) for s in r["slots"]]
+    assert all(_next_week_start() <= d and d.weekday() < 5 for d in days) and days == sorted(days)
+    assert all(s["time"] == "17:00" and s["label"].endswith("5 pm") for s in r["slots"])  # "Evenings after 5 pm"
+    p = call("compass", "suggest_meeting_slots", cp="MGR-01", vendor="PawPure", when="next week")
+    assert p["readiness"] == "not_yet" and p["vendor_agent"] == "beacon"  # still being onboarded
+    assert all(date.fromisoformat(s["date"]).weekday() != 0 for s in p["slots"])  # "avoid Monday mornings"
+    assert not call("compass", "suggest_meeting_slots", cp="MGR-01", vendor="Nobody")["ok"]
+
+
+def test_manager_requests_meeting_and_vendor_agent_gets_a_task():
+    slots = "Tuesday 16 Dec, 5 pm; Wednesday 17 Dec, 5 pm"
+    args = {"vendor": "V-WHI", "purpose": "annual plan", "slots": slots}
+    r = call("compass", "request_leadership_meeting", cp="MGR-01", **args)
+    assert r["ok"] is False and "read back and get a yes first" in r["error"]
+    assert not S().find("meetings") and not [t for t in S().find("tasks") if "Agree a time" in t["goal"]]
+    r = call("compass", "request_leadership_meeting", cp="MGR-01", confirmed=True, **args)
+    assert r["ok"] and r["vendor_agent"] == "anchor" and r["alternatives"] == ["Wednesday 17 Dec, 5 pm"]
+    m = S().get("meetings", r["meeting_id"])
+    assert m["status"] == "proposed" and m["slot"] == "Tuesday 16 Dec, 5 pm"
+    t = S().get("tasks", r["task_id"])
+    assert t["agent"] == "anchor" and t["counterparty_id"] == "V-WHI" and t["status"] == "open"
+    assert "Wednesday 17 Dec, 5 pm" in t["goal"] and "propose_leadership_meeting" in t["goal"]
+    assert "Do not propose another" in rel.summary_text("V-WHI")  # the vendor agents will not propose a second meeting
+    assert rel.readiness("V-WHI")["propose_meeting"] is False
+    again = call("compass", "request_leadership_meeting", cp="MGR-01", confirmed=True, **args)
+    assert again["ok"] is False and "already planned" in again["error"]
+    assert call("compass", "request_leadership_meeting", cp="MGR-01", confirmed=True, vendor="PawPure", purpose="x", slots="Fri 5 pm")["vendor_agent"] == "beacon"
+    ev = S().one("events", {"type": "write"}, order_by="id", desc=True)
+    assert common.undo_event(ev["id"])["ok"]
+    assert len(S().find("meetings")) == 1
+
+
+def test_vendor_agent_agrees_the_time_for_a_requested_meeting():
+    r = call("compass", "request_leadership_meeting", cp="MGR-01", vendor="V-WHI", purpose="annual plan", slots="Tuesday 16 Dec, 5 pm", confirmed=True)
+    a = call("anchor", "propose_leadership_meeting", cp="V-WHI", vendor="V-WHI", purpose="annual plan", slot="Thursday 18 Dec, 6 pm", confirmed=True)
+    assert a["ok"] and a["meeting_id"] == r["meeting_id"] and a["agreed_requested_meeting"]  # same meeting, not a second one
+    m = S().get("meetings", r["meeting_id"])
+    assert m["status"] == "scheduled" and m["slot"] == "Thursday 18 Dec, 6 pm" and len(S().find("meetings")) == 1
+    assert any("Prepare for leadership meeting" in t["goal"] and "Thursday 18 Dec" in t["goal"] for t in S().find("tasks"))
+    ev = S().one("events", {"type": "write"}, order_by="id", desc=True)
+    assert common.undo_event(ev["id"])["ok"]
+    m = S().get("meetings", r["meeting_id"])
+    assert m["status"] == "proposed" and m["slot"] == "Tuesday 16 Dec, 5 pm"  # back to waiting for the vendor
+    assert call("anchor", "propose_leadership_meeting", cp="V-WHI", vendor="V-WHI", purpose="p", slot="x", confirmed=False)["ok"] is False
+
+
+def test_mock_calls_both_directions():
+    """Manager -> Compass -> task -> Anchor -> vendor agrees -> meeting scheduled, all through mock calls."""
+    with TestClient(app) as c:
+        with c.websocket_connect("/ws/call") as ws:
+            ws.send_json({"type": "start", "agent": "compass", "counterparty_id": "MGR-01"})
+            ws.receive_json()
+            drain_until(ws, "transcript")
+            say(ws, "Please set up a meeting with Whiskerly Foods founder next week")
+            msgs = drain_until(ws, "transcript")
+            assert any(m["type"] == "tool" and m["name"] == "suggest_meeting_slots" for m in msgs)
+            assert "ready for a step up" in msgs[-1]["text"] and "5 pm" in msgs[-1]["text"]
+            say(ws, "the first one")
+            assert "Shall I set it up" in drain_until(ws, "transcript")[-1]["text"]
+            say(ws, "yes please")
+            msgs = drain_until(ws, "transcript")
+            req = next(m for m in msgs if m["type"] == "tool" and m["name"] == "request_leadership_meeting")
+            assert req["result"]["ok"] and "Anchor will agree the time" in msgs[-1]["text"]
+            say(ws, "bye")
+            drain_until(ws, "call_ended")
+        task = next(t for t in S().find("tasks") if t["agent"] == "anchor" and "Agree a time" in t["goal"])
+        with c.websocket_connect("/ws/call") as ws:
+            ws.send_json({"type": "start", "agent": "anchor", "counterparty_id": "V-WHI", "task_id": task["id"]})
+            ws.receive_json()
+            first = drain_until(ws, "transcript")[-1]["text"]
+            assert "founder ya sales head" in first and "annual growth plan" in first
+            say(ws, "Wednesday 6 baje better rahega")
+            assert "pakki karun" in drain_until(ws, "transcript")[-1]["text"]
+            say(ws, "haan")
+            msgs = drain_until(ws, "transcript")
+            assert any(m["type"] == "tool" and m["name"] == "propose_leadership_meeting" and m["result"]["ok"] for m in msgs)
+            say(ws, "ok bye")
+            drain_until(ws, "call_ended")
+    ms = S().find("meetings", {"vendor_id": "V-WHI"})
+    assert len(ms) == 1 and ms[0]["status"] == "scheduled" and "Wednesday 6" in ms[0]["slot"]
+    assert S().get("tasks", task["id"])["status"] == "done"
+
+
+def test_presentation_prep_numbers_come_from_python():
+    facts = rel.brief_facts("V-WHI")
+    outline = rel.deck_outline(facts)
+    ids = [s["id"] for s in outline]
+    assert ids[0] == "standing" and ids[-1] == "ask" and len(outline) >= 4
+    assert f"Relationship health {facts['health']['score']}/100" in outline[0]["numbers"][0]
+    brief = rel.write_brief(facts)  # offline: template
+    p = brief["presentation"]
+    assert [s["title"] for s in p["slides"]] == [s["title"] for s in outline]
+    assert [s["numbers"] for s in p["slides"]] == [s["numbers"] for s in outline] and all(s["key_point"] for s in p["slides"])
+    assert p["story"] and p["the_ask"] and len(p["likely_questions"]) >= 3
+    assert all(q["question"] and q["answer"] for q in p["likely_questions"])
+    assert "PawPure" not in str(p) and "Munchkin" not in str(p)
+    # whatever numbers the model writes, the slide numbers stay Python's
+    fake = {"story": "S", "the_ask": "A", "likely_questions": [{"question": "q", "answer": "a"}],
+            "slides": [{"title": "x", "key_point": f"kp{i}", "numbers": ["999%"]} for i in range(len(outline))]}  # fmt: skip
+    merged = rel._merge_presentation(fake, facts)
+    assert [s["numbers"] for s in merged["slides"]] == [s["numbers"] for s in outline] and merged["slides"][0]["key_point"] == "kp0"
+    assert merged["story"] == "S" and rel._merge_presentation(None, facts)["slides"]
+    r = call("compass", "meeting_brief", cp="MGR-01", vendor="V-WHI")
+    assert r["presentation"]["the_ask"] and r["presentation"]["slides"]
+    # a brief cached before presentation prep existed is rebuilt, not served stale
+    m = call("compass", "request_leadership_meeting", cp="MGR-01", vendor="V-WHI", purpose="plan", slots="Fri 5 pm", confirmed=True)
+    S().update("meetings", m["meeting_id"], {"brief": {"headline": "old"}})
+    assert rel.get_brief("V-WHI")["brief"]["presentation"]["slides"]
+    assert "presentation" in S().get("meetings", m["meeting_id"])["brief"]
+
+
+def test_compass_has_both_meeting_tools_and_rules():
+    assert {"suggest_meeting_slots", "request_leadership_meeting", "meeting_brief"} <= set(agents.tool_names("compass"))
+    assert "request_leadership_meeting" not in agents.tool_names("anchor")
+    si = agents.system_instruction("compass", {"name": "x"}, "", None)
+    assert "suggest_meeting_slots" in si and "Leadership meetings" in si
+    assert "agree a leadership meeting time" in agents.system_instruction("beacon", {"name": "x"}, "", None)

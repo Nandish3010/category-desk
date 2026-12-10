@@ -9,6 +9,9 @@ import random
 from datetime import date, timedelta
 from typing import Any
 
+MARGIN_MIN, MARGIN_MAX = 25.0, 40.0  # gross margin on pet e-commerce SKUs sits in this band
+HISTORY_SPEND_SCALE = 3  # brand x asset history is a six-month total at realistic Indian pet e-commerce retail-media levels
+
 WEEKS = [f"2026-W{n}" for n in range(37, 49)]  # 12 weeks, the last four match category_metrics (W45-W48)
 
 # ---------------- brands ----------------
@@ -18,7 +21,7 @@ BRANDS: list[tuple[str, str, str | None, str | None, str | None, int, int, str]]
     ("pawpure", "PawPure", "V-PAW", "PAWPURE", "PAWPURE-MKT", 400_000, 110_000,
      "Launching a grain-free chicken treats range; New Year gifting week"),
     ("munchkin", "Munchkin Naturals", "V-MUN", "BR-02", "BR-02-MKT", 300_000, 160_000,
-     "Kitten starter range push in January"),
+     "Exclusive kitten starter range launch in January"),
     ("whiskerly", "Whiskerly Foods", "V-WHI", "V-WHI", None, 350_000, 240_000, "Year-end clearance on biscuits"),
     ("tailwag", "Tailwag Treats", None, None, None, 250_000, 90_000, "Grain-free duck treats relaunch"),
     ("cleanpaws", "CleanPaws Litter", None, None, None, 200_000, 150_000, ""),
@@ -97,7 +100,7 @@ def skus() -> list[dict[str, Any]]:
          pidx, content, returns, _w, _slope, inbound) = t  # fmt: skip
         rows.append({
             "id": sid, "brand_id": brand, "subcategory": sub, "name": name, "pet_type": pet, "flavour": flav,
-            "grain_free": gf, "price_inr": price, "margin_pct": float(margin), "rating": rating, "reviews": reviews,
+            "grain_free": gf, "price_inr": price, "margin_pct": float(min(MARGIN_MAX, max(MARGIN_MIN, margin))), "rating": rating, "reviews": reviews,
             "repeat_pct": float(repeat), "search_demand": demand, "search_trend_pct": float(trend),
             "stock_cover_days": float(cover), "price_index": float(pidx), "content_score": content,
             "returns_pct": returns, "inbound_note": inbound, "weekly_sales": [],
@@ -127,15 +130,15 @@ def skus() -> list[dict[str, Any]]:
 # raw ROAS (revenue / spend), incrementality (share of revenue that would not have happened anyway), AOV, new-customer share
 _ASSETS: list[tuple] = [
     ("homepage_banner", "Homepage banner", "on_site", 120_000, 90_000, 600_000, "impressions", 4, 2.6, 0.35, 520, 0.42),
-    ("category_banner", "Category-page banner", "on_site", 45_000, 34_000, 180_000, "impressions", 10, 3.4, 0.50, 540, 0.40),
-    ("sponsored_search", "Sponsored search listing", "on_site", 30_000, 22_000, 250_000, "impressions", 12, 4.6, 0.55, 480, 0.38),
-    ("push_notification", "Push notification", "messaging", 15_000, 11_000, 300_000, "devices", 10, 5.0, 0.60, 450, 0.25),
-    ("whatsapp_broadcast", "WhatsApp broadcast", "messaging", 40_000, 30_000, 120_000, "opted-in customers", 8, 5.5, 0.78, 560, 0.30),
-    ("email", "Email campaign", "messaging", 12_000, 9_000, 200_000, "subscribers", 8, 6.0, 0.60, 500, 0.28),
-    ("app_popup", "App pop-up", "on_site", 60_000, 45_000, 350_000, "sessions", 4, 3.0, 0.45, 470, 0.35),
-    ("influencer_post", "Influencer post", "offsite", 80_000, 60_000, 150_000, "views", 4, 3.2, 0.70, 600, 0.55),
-    ("free_sampling", "Free sampling in orders", "physical", 50_000, 38_000, 1_000, "samples", 4, 2.4, 0.85, 540, 0.60),
-    ("combo_placement", "Combo / bundle placement", "on_site", 25_000, 19_000, 90_000, "impressions", 8, 4.0, 0.60, 640, 0.33),
+    ("category_banner", "Category-page banner", "on_site", 45_000, 34_000, 180_000, "impressions", 10, 4.0, 0.50, 540, 0.40),
+    ("sponsored_search", "Sponsored search listing", "on_site", 30_000, 22_000, 250_000, "impressions", 12, 6.0, 0.70, 480, 0.38),
+    ("push_notification", "Push notification", "messaging", 15_000, 11_000, 300_000, "devices", 10, 6.5, 0.70, 450, 0.25),
+    ("whatsapp_broadcast", "WhatsApp broadcast", "messaging", 40_000, 30_000, 120_000, "opted-in customers", 8, 7.0, 0.80, 560, 0.30),
+    ("email", "Email campaign", "messaging", 12_000, 9_000, 200_000, "subscribers", 8, 7.5, 0.70, 500, 0.28),
+    ("app_popup", "App pop-up", "on_site", 60_000, 45_000, 350_000, "sessions", 4, 3.5, 0.45, 470, 0.35),
+    ("influencer_post", "Influencer post", "offsite", 80_000, 60_000, 150_000, "views", 4, 4.2, 0.70, 600, 0.55),
+    ("free_sampling", "Free sampling in orders", "physical", 50_000, 38_000, 1_000, "samples", 4, 2.8, 0.85, 540, 0.60),
+    ("combo_placement", "Combo / bundle placement", "on_site", 25_000, 19_000, 90_000, "impressions", 8, 5.5, 0.68, 640, 0.33),
 ]  # fmt: skip
 
 ASSET_PARAMS = {a[0]: {"roas": a[8], "incr": a[9], "aov": a[10], "new_share": a[11]} for a in _ASSETS}
@@ -193,9 +196,9 @@ def slots(today: date | None = None) -> list[dict[str, Any]]:
 # subset per brand, using the asset's own parameters. Special cases carry the demo story.
 _HISTORY_SPECS: dict[tuple[str, str], tuple[float, float | None, int]] = {
     ("pawpure", "homepage_banner"): (0.77, 0.20, 200_000),   # raw ROAS ~2.0 but only 0.4x incremental: "ROI was low last time"
-    ("pawpure", "sponsored_search"): (1.13, 0.60, 90_000),    # ~5.2x raw, ~3.1x incremental
-    ("pawpure", "whatsapp_broadcast"): (1.24, 0.82, 80_000),  # ~6.8x raw, ~5.6x incremental: the best asset
-    ("pawpure", "combo_placement"): (1.10, 0.65, 50_000),
+    ("pawpure", "sponsored_search"): (1.13, 0.72, 90_000),    # ~6.8x raw, ~4.9x incremental
+    ("pawpure", "whatsapp_broadcast"): (0.95, 0.82, 80_000),  # ~6.7x raw, ~5.5x incremental: the best asset
+    ("pawpure", "combo_placement"): (1.10, 0.75, 50_000),
     ("pawpure", "category_banner"): (0.95, 0.45, 60_000),
     ("munchkin", "whatsapp_broadcast"): (1.10, None, 70_000),
     ("munchkin", "email"): (1.15, None, 40_000),
@@ -236,7 +239,8 @@ def history(today: date | None = None) -> list[dict[str, Any]]:
     rng = random.Random(909)
     today = today or date.today()
     rows = []
-    for (brand, asset), (mult, incr_override, spend) in _HISTORY_SPECS.items():
+    for (brand, asset), (mult, incr_override, spend0) in _HISTORY_SPECS.items():
+        spend = spend0 * HISTORY_SPEND_SCALE
         p = ASSET_PARAMS[asset]
         noise = 1 + rng.uniform(-0.04, 0.04)
         roas = p["roas"] * mult * noise
