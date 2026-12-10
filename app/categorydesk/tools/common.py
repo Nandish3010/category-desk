@@ -260,6 +260,10 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
         from .. import grounding
 
         guard = grounding.check_write(ctx, name, kwargs)
+    elif name in ("log_promise", "log_concession") and ctx.require_evidence:
+        from .. import grounding
+
+        guard = grounding.check_promise(ctx, kwargs)
     elif name == "end_call" and ctx.require_evidence:
         from .. import grounding
 
@@ -314,5 +318,9 @@ def end_call(ctx: CallContext, summary_hint: str = "") -> dict[str, Any]:
     """
     ctx.ended = True
     ctx.end_summary = summary_hint
-    return {"ok": True, "message": "Call will end after your goodbye."}
+    out = {"ok": True, "message": "Call will end after your goodbye."}
+    if ctx.agent == "anchor" and ctx.require_evidence and not ctx.agreement_recorded:
+        out["close_instruction"] = ("No agreement was recorded on this call. Close plainly with only this (in the caller's language): "
+                                    "'Let me check with my manager and call you back today.' Do not recap any terms, do not promise anything else.")
+    return out
 

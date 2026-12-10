@@ -43,8 +43,14 @@ COLUMNS: dict[str, list[str]] = {
 }  # fmt: skip
 
 from .growth_schema import COLUMNS_G, JSON_G  # noqa: E402
+from .supply_schema import COLUMNS_S, JSON_S  # noqa: E402
 
 COLUMNS.update(COLUMNS_G)
+COLUMNS.update(COLUMNS_S)
+
+from .perf_schema import COLUMNS_P  # noqa: E402
+
+COLUMNS.update(COLUMNS_P)
 
 PKS: dict[str, list[str]] = {
     "terms": ["vendor_id"],
@@ -62,6 +68,7 @@ JSON_COLS: dict[str, set[str]] = {
     "meetings": {"brief"},
 }
 JSON_COLS.update(JSON_G)
+JSON_COLS.update(JSON_S)
 # Tables wiped by clear() (usage survives a demo reset so /api/reset cannot be used to dodge the daily cap).
 RESET_TABLES = [t for t in COLUMNS if t != "usage"]
 

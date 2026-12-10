@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from .. import db, rules
@@ -142,10 +143,19 @@ def _hold_the_line(ctx: CallContext, vendor_id: str, margin_pct: float, credit_d
     ask = neg["margin_target_pct"] if rnd < 1 else max(neg["margin_floor_pct"] + 1, round(neg["margin_target_pct"] - STEP_PTS * (rnd - 1), 1))
     if net + 1e-9 >= ask:
         return None
-    return {"ok": False, "not_agreed": True,
+    cut = max(0, current_credit_days - credit_days)
+    need_margin = math.ceil((ask + cut * CREDIT_DAY_COST_PTS - 1e-9) * 2) / 2  # same days, smallest half-point margin that works
+    spare = margin_pct - ask  # points of margin we can pay for with credit days
+    keep_cut = max(0, int(spare / CREDIT_DAY_COST_PTS + 1e-9))  # same margin, the most days we can bring forward
+    opt_b_days = current_credit_days - keep_cut if keep_cut > 0 else current_credit_days
+    near = (f"Closest acceptable: (A) {need_margin:g}% margin with {credit_days} days, or (B) {margin_pct:g}% margin with {opt_b_days} days"
+            + ("" if keep_cut > 0 else " (no payment days to give at that margin)") + ".")
+    return {"ok": False, "not_agreed": True, "propose_instead": {"a": {"margin_pct": need_margin, "credit_days": credit_days},
+                                                                   "b": {"margin_pct": margin_pct, "credit_days": opt_b_days}},
             "error": f"Do not agree these terms yet: with {margin_pct}% margin and {credit_days} days they are worth {net:.1f}% to us, and at this stage we need "
-                     f"{ask}% (rounds so far: {rnd}). Run evaluate_offer on what the vendor said and follow its next_move: counter, and ask for something in "
-                     "return for anything you give. Do not tell the vendor it is agreed."}
+                     f"{ask}%. {near} Go back to the vendor NOW in the same turn with one of these as a small, friendly trade and ask for something in return "
+                     "(for example the homepage slot we gave stays if they meet it). Never say 'I spoke too soon', never say it was agreed, and do not drop the "
+                     "negotiation. Run evaluate_offer on anything new they say. If they refuse both, say you will check with your manager and call back today."}
 
 
 def agreement_recap(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
@@ -208,6 +218,7 @@ def record_agreement(ctx: CallContext, vendor: str, margin_pct: float, credit_da
         r["_title"] = f"record_agreement {v['name']} {margin_pct}% / {credit_days}d → approval needed"
         return r
     undo, title = get_store().transaction(lambda t: _apply_agreement(t, args))
+    ctx.agreement_recorded = True
     rc = agreement_recap(discussed, old)
     return {"ok": True, "vendor_id": v["id"], "terms": {k: args[k] for k in ("margin_pct", "credit_days", "moq_units", "promo_funding_pct")},
             **rc, "recap_instruction": "For the closing recap say ONLY the recap text above (in the caller's language). Do not add any other term, number or promise.",

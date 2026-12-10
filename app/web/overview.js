@@ -3,8 +3,8 @@
   const root = $('overviewView');
   let visible = false, data = null, loading = false, error = null, showAll = false, timer = null, poll = null, busy = new Set();
   const LIMIT = 6;
-  const KIND = { approval: 'Approval', held_booking: 'Held booking', overdue_promise: 'Overdue promise', call_issue: 'Call issue', dispute: 'Dispute' };
-  const FKIND = { relationship: 'Relationship', po: 'PO', growth: 'Growth' };
+  const KIND = { approval: 'Approval', held_booking: 'Held booking', overdue_promise: 'Overdue promise', call_issue: 'Call issue', dispute: 'Dispute', stockout: 'Stock-out', price_gap: 'Price gap' };
+  const FKIND = { relationship: 'Relationship', po: 'PO', growth: 'Growth', stockout: 'Stock-out', pricegap: 'Price gap' };
   const STATUS = { ok: 'On track', watch: 'Watch', alert: 'Needs attention' };
   const num = (v) => (v == null ? '—' : Number(v).toLocaleString('en-IN'));
 
@@ -22,7 +22,8 @@
     const hr = new Date().getHours();
     const g = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const n = managerName();
-    return n ? `${g}, ${n}` : g;
+    const day = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    return (n ? `${g}, ${n}` : g) + ' · ' + day;
   }
   function ageText(a) {
     if (a.due) return 'Due ' + a.due;
@@ -70,6 +71,11 @@
   function tile(label, value, color) {
     return h('div', { class: 'cc-tile' }, h('div', { class: 'cc-tile-n', style: 'color:' + color }, value), h('div', { class: 'cc-tile-l' }, label));
   }
+  /* the design's "ads booked" tile: Compass's booked value (its scorecard headline), so the tile never reads "no data" */
+  function adsBooked(d) {
+    const c = (d.agents || []).find((x) => x.id === 'compass');
+    return (c && c.value && c.value.display) || '—';
+  }
   function renderBrief(d) {
     const hd = d.headline || {};
     const n = Number(hd.actions) || 0;
@@ -79,7 +85,7 @@
       h('div', { class: 'cc-tiles' },
         tile('need you', num(hd.actions), 'var(--maroon)'),
         tile('calls today', num(hd.calls_today), 'var(--navy)'),
-        tile(hd.value_text ? 'value created' : 'value created (no data)', hd.value_text || '—', 'var(--navy)'),
+        tile('ads booked', adsBooked(d), 'var(--navy)'),
         tile('relationships at risk', num(hd.at_risk), 'var(--amber)')));
   }
   function secHead(id, label, sub, color) {
@@ -142,6 +148,47 @@
   function stat(label, value, title, color) {
     return h('div', { title: title || null }, h('div', { class: 'cc-sn', style: color ? 'color:' + color : null }, value), h('div', { class: 'cc-sl' }, label));
   }
+  const pctText = (v) => (typeof v === 'number' ? Math.round(v) + '%' : '—');
+  function inwardParts(inw) {
+    const t = typeof inw.target_otif_pct === 'number' ? inw.target_otif_pct : null;
+    const low = typeof inw.otif_pct === 'number' && t != null && inw.otif_pct < t;
+    const o = inw.orders || {};
+    const noDrv = Number(o.no_driver) || 0;
+    const orders = h('div', { class: 'cc-inw-orders' }, 'Orders: ',
+      `${num(o.open)} open · ${num(o.in_transit)} in transit · ${num(o.due_24h)} due in 24 h · `,
+      h('span', { style: noDrv > 0 ? 'color:var(--maroon);font-weight:600' : null }, `${num(o.no_driver)} without driver`));
+    return { t, low, o, orders };
+  }
+  function inwardPanel(a) {
+    const inw = a.inward;
+    const { t, low, o } = inwardParts(inw);
+    const tile = (n, l, bad) => h('div', { class: 'cc-ip-tile' + (bad ? ' cc-ip-bad' : '') }, h('div', { class: 'cc-ip-n' }, n), h('div', { class: 'cc-ip-l' }, l));
+    const days = typeof inw.grn_delay_days === 'number' ? inw.grn_delay_days.toFixed(1) + ' d' : '—';
+    const rows = inw.vendors || [];
+    const noDrv = Number(o.no_driver) || 0;
+    return h('article', { class: 'cc-ip', 'aria-labelledby': 'ccIpH' },
+      h('div', { class: 'cc-ip-head' }, avatar(a.id, 'sm', 'cc-av36'),
+        h('div', { class: 'cc-ip-id' }, h('h3', { id: 'ccIpH' }, 'Inward performance by vendor'),
+          h('span', {}, `Harbor · last 90 days · ${num(inw.deliveries)} vendor deliveries · in full = ${num(inw.in_full_pct)}% fill or more`)),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openCall(a.id, a.default_counterparty_id) }, 'Call with Harbor')),
+      h('div', { class: 'cc-ip-tiles' },
+        tile(pctText(inw.otif_pct), 'OTIF' + (t != null ? (low ? ' · below ' : ' · target ') + Math.round(t) + '%' : ''), low),
+        tile(pctText(inw.fill_pct), 'avg fill rate'),
+        tile(pctText(inw.on_time_pct), 'on time'),
+        typeof inw.grn_delay_days === 'number' ? tile(days, 'avg GRN delay') : null,
+        tile(pctText(o.order_fill_pct), 'of open PO units dispatched')),
+      h('div', { class: 'cc-ip-orders' },
+        h('span', {}, h('b', {}, num(o.open)), ' open POs'), h('span', {}, h('b', {}, num(o.in_transit)), ' in transit'),
+        h('span', {}, h('b', {}, num(o.due_24h)), ' due in 24 h'),
+        h('span', { class: noDrv > 0 ? 'cc-ip-warn' : null }, h('b', {}, num(o.no_driver)), ' without a driver')),
+      rows.length ? h('div', { class: 'cc-inw-wrap', tabindex: 0, role: 'region', 'aria-label': 'Vendor OTIF table' },
+        h('table', { class: 'cc-inw-t cc-ip-t' },
+          h('thead', {}, h('tr', {}, ['Vendor', 'OTIF', 'Fill', 'On time', 'Deliveries'].map((x) => h('th', { scope: 'col' }, x)))),
+          h('tbody', {}, rows.map((v) => h('tr', {},
+            h('th', { scope: 'row', class: 'cc-inw-v' }, v.name || v.vendor_id || ''),
+            h('td', v.below_target ? { class: 'cc-inw-low' } : {}, pctText(v.otif_pct) + (v.below_target ? ' · below' : '')),
+            h('td', {}, pctText(v.fill_pct)), h('td', {}, pctText(v.on_time_pct)), h('td', {}, num(v.deliveries))))))) : h('div', { class: 'cc-empty' }, 'No vendor deliveries in the last 90 days.'));
+  }
   const SMAP = { ok: ['On track', 'cc-s-ok'], watch: ['Needs you', 'cc-s-watch'], alert: ['At risk', 'cc-s-alert'] };
   function scorecard(a) {
     const v = a.value || {};
@@ -173,9 +220,11 @@
   function renderAgents(d) {
     return h('section', { class: 'cc-sec', 'aria-labelledby': 'ccAgH' },
       secHead('ccAgH', '2 · How your agents are doing', 'Today, with the one thing to watch for each', 'var(--navy)'),
-      h('div', { class: 'cc-cards' }, (d.agents || []).map(scorecard)));
+      h('div', { class: 'cc-cards' }, (d.agents || []).map(scorecard)),
+      (d.agents || []).filter((a) => a.inward).map(inwardPanel));
   }
-  const GROUPS = [['relationship', 'Relationships', 'risk'], ['po', 'Purchase orders', 'watch'], ['growth', 'Growth plan', 'not started']];
+  const GROUPS = [['relationship', 'Relationships', 'risk'], ['po', 'Purchase orders', 'watch'], ['growth', 'Growth plan', 'not started'],
+    ['stockout', 'Stock-out risks', 'low stock'], ['pricegap', 'Price gaps', 'gap']];
   function focusItem(f, word) {
     const sc = typeof f.score === 'number' ? f.score : null;
     const tone = sc == null ? 'none' : sc < 50 ? 'bad' : sc < 70 ? 'mid' : 'good';

@@ -22,6 +22,7 @@ from .overview import router as overview_router
 from .session import CallContext, safe_send
 from .state import build_state
 from .store import get_store
+from .supply_api import router as supply_router
 from .telephony import router as telephony_router
 from .tools import common
 
@@ -49,6 +50,7 @@ async def _growth_not_loaded(request, exc):
 app.include_router(growth_router)  # /api/growth/* (read-only, Growth tab)
 app.include_router(adsales_router)  # /api/adsales/confirm/{token}: the link in the deal-summary email
 app.include_router(overview_router)  # /api/overview: manager command center
+app.include_router(supply_router)  # /api/supply: replenishment and price-gap panel (Growth tab)
 app.include_router(telephony_router)  # /twilio/*, /exotel/stream (must precede the static mount)
 
 

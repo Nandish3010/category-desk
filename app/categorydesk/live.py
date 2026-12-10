@@ -122,7 +122,7 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
     vendor_agent = ctx.agent != "compass"
     cfg = build_config(system_instruction, sorted(ctx.allowed_tools or []), voice, language_code,
                        start_sensitivity=os.environ.get("VAD_START_SENSITIVITY") or None)  # fmt: skip (default; LOW cost barge-in detection at 10 dB, see README)
-    ctx.require_evidence = vendor_agent  # a write must be backed by the caller's own words (grounding.py)
+    ctx.require_evidence = vendor_agent or agents.is_vendor_review(ctx.agent, ctx.counterparty)  # a write must be backed by the caller's own words (grounding.py)
     tr = Transcriber(ctx)
     lat = _Latency()
     stop = asyncio.Event()

@@ -81,6 +81,41 @@ REL_TEXT = {
     "mem_risk_anchor": "Anchor call with Munchkin: tense on credit terms; raised the damaged-carton complaint.",
 }  # fmt: skip
 
+# Replenishment and competitor-price demo data (Round 4; maths in categorydesk/replenishment.py and pricing.py).
+# skus: id, name, vendor, subcategory, our price INR, gross margin %, on hand (units), case pack (units per carton),
+#       base daily units today, trend per day (+0.006 = demand growing 0.6% of today's level each day), price elasticity (a guess)
+# po_sku: the demo purchase orders and the SKU each one brings (the PO quantity is in cartons, so units = cartons x case pack)
+# watch: sku -> (three competitor prices in the order of "competitors", {competitor index: % that competitor cut its price in the last 3 weeks})
+SUPPLY = {
+    "competitors": ["Pawsome Depot", "TailTown", "Woof Basket"],  # invented
+    "vendors": {"V-PAW": (5, 14, 400), "V-WHI": (6, 14, 300), "V-MUN": (4, 14, 250)},  # lead time days, order cycle days, MOQ units (fallback)
+    "po_sku": {"PO-2041": "PAW-T1", "PO-2038": "WHI-D1", "PO-2039": "WHI-W1", "PO-2040": "MUN-L1"},
+    "skus": [
+        ("PAW-T1", "PawPure Grain-Free Chicken Treats 200g", "V-PAW", "treats", 349, 36, 210, 10, 34, 0.006, -3.3),
+        ("PAW-T2", "PawPure Grain-Free Salmon Bites 150g", "V-PAW", "treats", 399, 38, 70, 12, 15, 0.004, -3.0),
+        ("PAW-D1", "PawPure Adult Dog Food Chicken 3kg", "V-PAW", "dry_food", 1099, 29, 400, 4, 22, 0.0005, -1.1),
+        ("WHI-D1", "Whiskerly Adult Dog Food Lamb 3kg", "V-WHI", "dry_food", 999, 25, 90, 4, 38, 0.0, -1.2),
+        ("WHI-T1", "Whiskerly Chicken Biscuits 500g", "V-WHI", "treats", 299, 27, 1400, 12, 60, -0.002, -2.2),
+        ("WHI-W1", "Whiskerly Wet Cat Food Pouches 12 pack", "V-WHI", "wet_food", 649, 28, 40, 6, 30, 0.001, -1.6),
+        ("WHI-D2", "Whiskerly Dog Food Chicken 10kg", "V-WHI", "dry_food", 2699, 25, 110, 2, 9, 0.0, -0.9),
+        ("MUN-L1", "Munchkin Naturals Tofu Cat Litter 5kg", "V-MUN", "litter", 549, 36, 420, 6, 52, 0.001, -0.9),
+        ("MUN-L2", "Munchkin Naturals Clumping Litter 10kg", "V-MUN", "litter", 899, 31, 60, 4, 18, 0.003, -1.0),
+        ("MUN-T1", "Munchkin Naturals Cat Crunchies Tuna 60g", "V-MUN", "treats", 179, 35, 270, 24, 40, 0.002, -2.2),
+        ("MUN-D1", "Munchkin Naturals Adult Cat Food Tuna 1.2kg", "V-MUN", "dry_food", 749, 33, 500, 6, 26, 0.0, -1.0),
+    ],
+    "watch": {
+        "PAW-T1": ((329, 339, 349), {0: 6}),
+        "PAW-T2": ((379, 389, 399), {0: 5}),
+        "PAW-D1": ((1049, 1029, 1099), {1: 3}),
+        "WHI-D1": ((979, 949, 1005), {1: 4}),
+        "WHI-T1": ((279, 289, 269), {2: 9}),
+        "WHI-W1": ((629, 639, 649), {}),
+        "MUN-L1": ((599, 589, 579), {}),
+        "MUN-L2": ((849, 879, 869), {2: 5}),
+        "MUN-T1": ((169, 172, 165), {2: 7}),
+    },
+}  # fmt: skip
+
 PACK = Pack(
     id="pet_care",
     name="Pet care",
@@ -101,6 +136,7 @@ PACK = Pack(
     ids=IDS,
     demo=DEMO,
     rel_text=REL_TEXT,
+    supply=SUPPLY,
     insight_examples={
         "launch": "Launching a senior cat food range in February.",
         "pricing": "Tuna prices are up; they may ask for a price revision next quarter.",

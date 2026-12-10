@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-NUMERIC_ARGS = ("qty_dispatched", "qty_actual", "qty_received", "margin_pct", "credit_days", "moq_units", "promo_funding_pct")
+NUMERIC_ARGS = ("qty_dispatched", "qty_actual", "qty_received", "qty_cartons", "margin_pct", "credit_days", "moq_units", "promo_funding_pct")
 
 YES_WORDS = {
     # Hindi / Hinglish, English
@@ -124,6 +124,36 @@ def _yes_right_after(turns: list[dict[str, str]], mention) -> bool:
     return False
 
 
+_DOC_WORDS = re.compile(r"document|docs\b|papers|certificate|licen[cs]e|fssai|gst|submitted|uploaded|sent (it|them)|all in\b|dastavej|kaagaz|कागज|दस्तावेज", re.I)
+_MANAGER_WORDS = re.compile(r"manager|ಮ್ಯಾನೇಜರ್|मैनेजर|മാനേജർ", re.I)
+_STOP = {"that", "this", "with", "will", "have", "from", "your", "about", "their", "they", "them", "then", "when", "what", "send", "share", "call", "back", "agreed",
+         "update", "review", "revert", "confirm", "check", "get", "give", "for", "the", "and", "our", "you", "are", "was", "has", "not", "per"}
+_OUT_OF_AUTHORITY = re.compile(r"leadership|founder|\bmeeting\b|\bapprov(e|ed|al)\b|\brefund\b|\bwaive|\bdiscount\b", re.I)
+
+
+def _stem(w: str) -> str:
+    return w[:5]
+
+
+def check_promise(ctx, kwargs: dict[str, Any]) -> dict[str, Any] | None:
+    """A promise or concession is logged only if it was actually said on this call (by either side) and, for our side, is within an agent's authority."""
+    text = str(kwargs.get("text") or kwargs.get("what") or "")
+    turns = _turns(ctx)
+    # a promise THEY make must come from the caller's own words; ours may come from what we said and they accepted
+    roles = ("caller",) if str(kwargs.get("direction")) == "theirs" else ("caller", "agent")
+    said = " ".join(t["text"] for t in turns if t["role"] in roles).lower()
+    said_all = " ".join(t["text"] for t in turns).lower()
+    if _OUT_OF_AUTHORITY.search(text) and not _OUT_OF_AUTHORITY.search(said_all):
+        return _refuse("that is not something you may promise and nobody said it on this call (meetings, approvals, refunds and discounts are decided by the "
+                       "category manager): say you will check with your manager and call back today, and log only that")
+    words = [w for w in re.findall(r"[a-zA-Z]{4,}", text.lower()) if w not in _STOP]
+    if words:
+        hit = sum(1 for w in words if _stem(w) in said)
+        if hit / len(words) < 0.5 and not (str(kwargs.get("direction")) == "ours" and "back" in text.lower() and "manager" in text.lower()):
+            return _refuse("that promise was not said on this call: log only what you or the caller actually stated, in the words used")
+    return None
+
+
 def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     """None when the write is backed by the caller's words; else a refusal dict for the model.
 
@@ -144,6 +174,9 @@ def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None
             continue
         if not _yes_right_after(turns, lambda tx, n=n: n in numbers_in(tx)):
             return _refuse(f"{arg} {n} was not said by the caller and was not read back and followed by a clear yes")
+    if name == "set_onboarding_status" and str(kwargs.get("status", "")).lower() == "approved" and not _DOC_WORDS.search(caller_text):
+        return _refuse("the caller has not confirmed their documents on this call: ask whether all the mandatory documents are in, "
+                       "and only after they say so recommend approval")
     if name == "reschedule_slot" and kwargs.get("slot_id"):
         from .store import get_store
 
@@ -163,6 +196,14 @@ def check_end_call(ctx) -> dict[str, Any] | None:
     """A live vendor call is closed only after the caller said bye or thanks (or that nothing is left)."""
     turns = _turns(ctx)
     last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
+    if ctx.agent == "anchor" and not getattr(ctx, "agreement_recorded", False):
+        from .store import get_store
+
+        last_agent = next((t["text"] for t in reversed(turns) if t["role"] == "agent"), "").lower()
+        if get_store().find("offers", {"call_id": ctx.call_id}) and not _MANAGER_WORDS.search(last_agent):
+            return {"ok": False, "not_understood": True,
+                    "error": "No agreement was reached. Before you end the call say plainly, in the caller's language, 'Let me check with my manager and call you "
+                             "back today' (nothing else about terms), then call end_call."}
     if has_closing(last_caller):
         return None
     return {"ok": False, "not_understood": True,

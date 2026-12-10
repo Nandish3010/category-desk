@@ -145,3 +145,16 @@ Heard by Gemini (input transcription as delivered by Live, per call):
 - **10 dB / run 3 (mixed, barge-in)**: 11:30 | Aur? Gaadi mein sirf 80 cartons hain. | Haan, sahi hai.
 
 Reading the Vertex numbers (honest): p50 is lower than the AI Studio runs above (clean 1516 vs 2292 ms; 10 dB 987 vs 1993 ms) and task success is 6/6 (it was 1/3 at 10 dB before), with fewer tool calls per call (3.3-3.7 vs 5.7-6.7; the model no longer narrates or repeats silent writes). Caveats: 3 calls per level, one region, one afternoon; the 10 dB barge-in run did NOT clear the agent's speech ("none cleared": the caller's interruption was not taken as speech over the noise at default VAD sensitivity), which is a regression against the earlier 10 dB barge-in clear time of 226 ms and is the one number here that should be re-measured with more runs before anyone relies on barge-in at 10 dB. The server-side clock is unreliable under noise, as before.
+
+### Vertex barge-in re-measure (follow-up)
+
+The first Vertex batch had one 10 dB barge-in run (3 runs per level) in which the interruption was never taken as speech. Re-measured with a dedicated series: the caller talks over the agent's greeting about 1.2 s in; time-to-clear = caller speech start to the server's `clear`. Same simulator, Vertex asia-south1, the current engine code.
+
+| VAD start sensitivity | level | runs | cleared | clear times (ms) |
+|---|---|---|---|---|
+| default (shipped) | clean | 3 | 3/3 | 329, 335, 919 |
+| default (shipped) | 10 dB | 5 | 4/5 | none (road), 414 (dock), 477, 495 (mixed), 526 (road) |
+| high | clean | 2 | 2/2 | 309, 310 |
+| high | 10 dB | 6 | 6/6 | 935, 364, 510, 429, 450, 516 (road, dock, mixed, mixed, road, road) |
+
+Cause analysis: the greeting has no tool call, so non-blocking tool scheduling cannot be involved, and the end-of-call watchdog only starts after `end_call`; neither can touch a barge-in during the greeting. The clean-line clear time (about 330 ms) is the same in every run, and the 10 dB misses and slow clears happen on road noise, i.e. the server's voice-activity detection hesitating on noisy interruptions. The old 226 ms figure was one run on the AI Studio endpoint; on Vertex asia-south1 the 10 dB clear is about 360 to 530 ms with an occasional miss (1 in 5 at default sensitivity). Not restored to 226 ms, and I could not find a code-side cause. `VAD_START_SENSITIVITY=high` cleared 6/6 at 10 dB in this small sample, at the price of about one extra (spurious) `clear` per noisy call in both settings; default is kept pending a larger sample (n is small: do not read more into it).

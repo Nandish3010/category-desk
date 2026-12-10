@@ -453,7 +453,7 @@ def test_compass_wiring():
     for t in ("growth_plan", "marketability", "asset_roi", "book_assets", "launch_campaign", "create_task", "pick_brands_to_pitch"):
         assert t in names
     assert len(common.declarations(names)) == len(names)
-    assert set(agents.AGENTS["compass"]["kinds"]) == {"manager", "brand_marketing"}
+    assert set(agents.AGENTS["compass"]["kinds"]) == {"manager", "brand_marketing", "vendor", "brand"}  # vendor and brand: performance review calls
     cps = [c["id"] for c in S().find("counterparties") if c["kind"] in agents.AGENTS["compass"]["kinds"]]
     assert {"MGR-01", "PAWPURE-MKT", "BR-02-MKT"} <= set(cps)
     decl = {d["name"]: d for d in common.declarations(["growth_plan"])}["growth_plan"]

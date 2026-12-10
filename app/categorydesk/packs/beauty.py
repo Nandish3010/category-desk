@@ -84,6 +84,29 @@ REL_TEXT = {
     "mem_risk_anchor": "Anchor call with Dermavie: tense on credit terms; raised the leaking-tube complaint.",
 }  # fmt: skip
 
+# Replenishment and competitor-price demo data (same shape as pet_care.SUPPLY; a small set, enough to run both features).
+SUPPLY = {
+    "competitors": ["Glow Bazaar", "Bloomhaus", "Velvet Aisle"],  # invented
+    "vendors": {"V-GLO": (7, 14, 300), "V-VEL": (5, 14, 300), "V-DER": (6, 14, 250)},
+    "po_sku": {"PO-2041": "GLO-S1", "PO-2038": "VEL-H1", "PO-2039": "VEL-H2", "PO-2040": "DER-S1"},
+    "skus": [
+        ("GLO-S1", "Glowleaf Vitamin C Face Serum 30ml", "V-GLO", "skincare", 799, 42, 150, 6, 18, 0.005, -2.4),
+        ("GLO-S2", "Glowleaf Gentle Foaming Cleanser 100ml", "V-GLO", "skincare", 299, 38, 600, 24, 30, 0.0, -1.8),
+        ("VEL-H1", "Velvet Roots Onion Hair Oil 200ml", "V-VEL", "haircare", 349, 30, 80, 12, 28, 0.002, -2.0),
+        ("VEL-H2", "Velvet Roots Argan Shampoo 340ml", "V-VEL", "haircare", 449, 31, 90, 4, 22, 0.0, -1.5),
+        ("VEL-H3", "Velvet Roots Hair Mask 250g", "V-VEL", "haircare", 549, 33, 70, 6, 12, 0.004, -1.4),
+        ("DER-S1", "Dermavie SPF 50 Sunscreen Gel 50g", "V-DER", "sunscreen", 499, 38, 60, 12, 24, 0.006, -1.3),
+        ("DER-S2", "Dermavie Niacinamide Serum 30ml", "V-DER", "skincare", 599, 40, 50, 12, 20, 0.003, -2.0),
+    ],
+    "watch": {
+        "GLO-S1": ((749, 759, 799), {0: 6}),
+        "VEL-H1": ((319, 329, 345), {0: 8}),
+        "VEL-H3": ((529, 539, 549), {}),
+        "DER-S1": ((549, 539, 559), {}),
+        "DER-S2": ((569, 579, 599), {1: 4}),
+    },
+}  # fmt: skip
+
 PACK = Pack(
     id="beauty",
     name="Personal care and beauty",
@@ -106,6 +129,7 @@ PACK = Pack(
     ids=IDS,
     demo=DEMO,
     rel_text=REL_TEXT,
+    supply=SUPPLY,
     growth_loaded=False,  # no beauty growth dataset yet (brands, SKUs, assets, customer segments); see tests/test_packs.py
     insight_examples={
         "launch": "Launching a bond-repair hair mask range in February.",

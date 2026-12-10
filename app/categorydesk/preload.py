@@ -11,8 +11,8 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
+from . import performance, rules
 from . import relationships as rel
-from . import rules
 from .store import get_store
 
 MAX_FREE = 6
@@ -33,7 +33,7 @@ def active_po(cp: dict, task_goal: str = "") -> dict | None:
         where = {"vendor_id": cp.get("org_id")}
     else:
         where = {}
-    pos = [p for p in st.find("purchase_orders", where or None, order_by="eta") if p["status"] != "grn_done"]
+    pos = [p for p in st.find("purchase_orders", where or None, order_by="eta") if p["status"] not in ("grn_done", "draft")]  # a draft PO is only picked when the task names it
     return pos[0] if pos else None
 
 
@@ -126,6 +126,11 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
         vid = cp["org_id"]
         pick = rel.pick_insight(vid, ops=st)
         tag = rel.ask_back_tag(vid, st)
+        sc = performance.vendor_scorecard(vid, st) if agent_id == "harbor" else {}
+        if sc.get("has_history") and not all(sc["meets_targets"].values()):
+            pick = None  # below target: talk about delivery performance (above) instead of swapping insights
+            parts.append("This vendor is below our delivery targets: after the order business, discuss their delivery performance as described above (one number, the cause, "
+                         "one corrective action with a date). Do NOT do the insight exchange on this call, and do not share any insight.")
         if pick:
             parts.append(f"Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): {pick['text']} "
                          "The moment you share it, call share_insight(vendor) once: that records it as shared.")
@@ -141,20 +146,40 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
     return "\n".join(p for p in parts if p)
 
 
+def _supply_po_text(cp: dict, goal: str) -> str:
+    """Round 4: when the call is about a replenishment PO (a draft or submitted one from stock planning), add the confirmation instructions."""
+    from . import supply_context
+
+    po = active_po(cp, goal)
+    return supply_context.harbor_po_context(po) if po else ""
+
+
 def build(agent_id: str, cp: dict, task: dict | None, call_id: str | None = None) -> str:
     """Compact context block appended to the system instruction (blocking; run in a thread)."""
     goal = (task or {}).get("goal", "")
     sections = []
     if agent_id == "harbor":
-        sections.append(po_context(cp, goal))
+        sections.append(_supply_po_text(cp, goal) or po_context(cp, goal))  # a replenishment PO call has its own instructions
+        if cp.get("kind") in ("vendor", "brand") and cp.get("org_id"):
+            sections.append(performance.context_text(cp["org_id"], get_store()))
     elif agent_id == "anchor":
         sections.append(anchor_context(cp))
+        perf = performance.context_text(cp.get("org_id") or "", get_store()) if cp.get("org_id") else ""
+        if perf:
+            sections.append(perf + "\nUse these only as leverage when it fits (for example asking for margin back for the shortfalls); never as a threat, and never volunteer them before they push on terms.")
     elif agent_id == "beacon":
         sections.append(beacon_context(cp))
+    elif agent_id == "compass" and cp.get("kind") in ("vendor", "brand"):
+        sections.append(performance.context_text(cp.get("org_id") or "", get_store()) or "No delivery history is available for this vendor.")
+        sections.append(rel.summary_text(cp["id"], get_store()))
     elif agent_id == "compass":
         from .growth import context as growth_context
 
         sections.append(growth_context.context_for(cp, task))
+        if cp.get("kind") == "manager":
+            from . import supply_context
+
+            sections.append(supply_context.compass_context())  # Round 4: stock-outs and prices
     if agent_id in ("beacon", "anchor", "harbor"):
         sections.append(relationship_context(agent_id, cp, call_id))
     return "\n\n".join(s for s in sections if s)

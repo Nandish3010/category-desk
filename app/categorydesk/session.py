@@ -24,6 +24,7 @@ class CallContext:
     transcript: list[dict[str, str]] = field(default_factory=list)
     ended: bool = False
     end_summary: str = ""
+    agreement_recorded: bool = False  # Anchor: record_agreement succeeded on this call (the closing recap exists only then)
     require_evidence: bool = False  # live vendor calls: a write must be backed by the caller's own words (see grounding.py)
     pending: dict[str, str] = field(default_factory=lambda: {"caller": "", "agent": ""})  # transcript text of the turn in progress
 

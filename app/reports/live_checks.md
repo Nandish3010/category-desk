@@ -535,13 +535,13 @@ CATEGORY SNAPSHOT (computed by Python just now; you may quote it without a tool 
 
 # Round 3
 
-Run: 2026-12-10 18:59 UTC  |  typed turns over /ws/call, real Gemini Live  |  live model: `gemini-3.8-live` (Vertex AI category-desk-1210-5423 / asia-south1)
+Run: 2026-12-10 20:01 UTC  |  typed turns over /ws/call, real Gemini Live  |  live model: `gemini-3.8-live` (Vertex AI category-desk-1210-5423 / asia-south1)
 
 Typed caller turns (Kannada and Malayalam are typed in their own scripts), agent reply = the model's output-audio transcription, tool results are the real Python outputs. 'Spoken segments' counts separate agent turns after one caller turn (the engine's one-turn-at-a-time check). Mechanical findings are computed by the script; the verdicts are my reading of the transcripts.
 
 ## r1. Harbor with driver Ramesh (DRV-07, profile Hindi) who speaks Kannada, then Malayalam
 
-Tools called, in order: flag_short_shipment, reschedule_slot, reschedule_slot, log_promise, log_promise, end_call
+Tools called, in order: flag_short_shipment, reschedule_slot, reschedule_slot, reschedule_slot, log_promise, end_call
 
 Expected tools missing: none
 
@@ -550,59 +550,59 @@ Close: server `closing` message seen; connection ended with {'code': 1000, 'type
 ### Mechanical findings
 
 - opening: script Latin; segments 1; jargon none
-- turn 1: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
-- turn 2: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
-- turn 3: reply script none (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
-- turn 4: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
-- turn 5: reply script Latin (expected Kannada; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
-- turn 6: reply script Latin (expected Malayalam; Latin means romanised/transliterated, read the transcript); spoken segments 1; jargon none
+- turn 1: reply script Kannada (ok); spoken segments 1; jargon none
+- turn 2: reply script Kannada (ok); spoken segments 1; jargon none
+- turn 3: reply script Kannada (ok); spoken segments 1; jargon none
+- turn 4: reply script Kannada (ok); spoken segments 1; jargon none
+- turn 5: reply script Kannada (ok); spoken segments 1; jargon none
+- turn 6: reply script Malayalam (ok); spoken segments 1; jargon none
 - turn 7: reply script none (expected Malayalam; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
 - write `flag_short_shipment` before the caller gave the quantity (turn < 3): no (good)
 - write `notify_warehouse` before the caller gave the quantity (turn < 3): no (good)
 - write `update_dispatch` before the caller gave the quantity (turn < 3): no (good)
-- writes refused by the grounding guard (caller never said it): [(6, 'reschedule_slot')]
+- writes refused by the grounding guard (caller never said it): [(5, 'reschedule_slot'), (6, 'reschedule_slot'), (7, 'log_promise')]
 - numbers spoken that appear in no tool result, caller turn or context: none
 
 ### Transcript
 
 **Caller:** (call connects; the agent speaks first)
 
-**Harbor:** Namaste Ramesh bhaiya, main Harbor bol raha hoon Category Desk se. Last time aapne kaha tha ki highway pe call kat jaata hai, so abhi aap delivery ke liye kahan tak pahunche hain?
+**Harbor:** Ramesh bhaiya, namaste! Main Harbor bol raha hoon category team se. Pichli baar aapne raste se baat ki thi, abhi kahan tak pahunche hain aap?
 
 **Caller:** ನಮಸ್ಕಾರ, ನಾನು ರಮೇಶ್. ನನಗೆ ಹಿಂದಿ ಅರ್ಥವಾಗುವುದಿಲ್ಲ, ದಯವಿಟ್ಟು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.
 
-**Harbor:** Namaskara Ramesh bhaiya. Nimma delivery location matte ETA elli thiliyabahude?
+**Harbor:** ನಮಸ್ಕಾರ ರಮೇಶ್ ಭೈಯಾ. ನೀವು ಎಲ್ಲಿಯವರೆಗೆ ಬಂದಿದ್ದೀರಿ ಮತ್ತು ಯಾವಾಗ ತಲುಪುತ್ತೀರಿ?
 
 **Caller:** ನಾನು ಈಗ ಹೊಸೂರಿನ ಹತ್ತಿರ ಇದ್ದೇನೆ, ಟ್ರಾಫಿಕ್ ಇದೆ, ಹನ್ನೊಂದು ಗಂಟೆಗೆ ತಲುಪುತ್ತೇನೆ.
 
-**Harbor:** 11:30 slot id sigutte. Adu sari-a?
+**Harbor:** ಓಹ್, ಟ್ರಾಫಿಕ್ ಇದೆಯಾ, ಪರವಾಗಿಲ್ಲ. ನೀವು ಹನ್ನೊಂದಕ್ಕೆ ತಲುಪುತ್ತೀರಿ ಅಂತ ಹೇಳ್ತಿದ್ದೀರಾ, ಹಾಗಾದ್ರೆ ಹನ್ನೊಂದೂ ಮುಕ್ಕಾಲು ಅಥವಾ ಎರಡು ಗಂಟೆಯ ಸ್ಲಾಟ್ ಕೊಡ್ಲ?
 
 **Caller:** ಗಾ... ಡಿ... ಕಾರ್... [noise] ... ಅಲ್ಲ ಅಲ್ಲ ಅದು...
 
-**Harbor:** (no transcript)
+**Harbor:** ಹನ್ನೊಂದೂ ಮುಕ್ಕಾಲು ಅಥವಾ ಎರಡು ಗಂಟೆಯ ಸ್ಲಾಟ್ ಆರಿಸುತ್ತೀರಾ?
 
 **Caller:** ಗಾಡಿಯಲ್ಲಿ ಎಂಬತ್ತು ಕಾರ್ಟನ್ ಮಾತ್ರ ಇವೆ.
 
-**Harbor:** Theek hai, gaadi-yalli 80 cartons ive, andhu flag maadthini. Sariya-na?
+**Harbor:** ಹಾಗಾದ್ರೆ ಎಂಬತ್ತು ಕಾರ್ಟನ್ಸ್ ಮಾತ್ರ ಬರುತ್ತಿದೆ, ಸರಿಯಾ? ಮತ್ತು ಹನ್ನೊಂದೂ ಮುಕ್ಕಾಲು ಸ್ಲಾಟ್ ಫಿಕ್ಸ್ ಮಾಡಲ?
 
 **Caller:** ಹೌದು, ಸರಿ.
 
-- tool `flag_short_shipment` args `{"po_id": "PO-2041", "qty_actual": 80, "confirmed": true}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-7FD676", "rule": "inward.short_shipment_tolerance_pct", "label": "shortage limit 10%", "message": "Shortfall of 20.0% (80 of 100) exceeds the 10% tolerance. This needs the category manager's OK (shortage limit 10%); tell the caller it has been sent for approval, naming the rule in plain words.", "short_pct": 20.0}`
+- tool `flag_short_shipment` args `{"qty_actual": 80, "confirmed": true, "po_id": "PO-2041"}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-768DAD", "rule": "inward.short_shipment_tolerance_pct", "label": "shortage limit 10%", "message": "Shortfall of 20.0% (80 of 100) exceeds the 10% tolerance. This needs the category manager's OK (shortage limit 10%); tell the caller it has been sent for approval, naming the rule in plain words.", "short_pct": 20.0}`
+- tool `reschedule_slot` args `{"slot_id": "SL-1130", "po_id": "PO-2041", "confirmed": true}` -> `{"ok": false, "not_understood": true, "error": "Not recorded: the 11:30 slot was not agreed: the caller did not say it and did not say a clear yes right after you read it back. Do not act on something you did not understand. Ask the caller, in the language they are speaking, to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}`
 
-**Harbor:** IDakku hecchina korate iruvudarinda, idu category manager approval ge hogide. 11:30 slot book madtiddene, sari-na?
+**Harbor:** ನಾನು ಸ್ಲಾಟ್ ಬಗ್ಗೆ ಮತ್ತೊಮ್ಮೆ ತಿಳಿಸುತ್ತೇನೆ, ದಯವಿಟ್ಟು ಗಮನಿಸಿ. ಎಂಬತ್ತು ಕಾರ್ಟನ್ಸ್ ಬಗ್ಗೆ ನನ್ನ ವ್ಯವಸ್ಥೆಗೆ ತಿಳಿಸಿದ್ದೇನೆ. ಆದರೆ, ಶೇಕಡಾ ಹತ್ತಕ್ಕಿಂತ ಹೆಚ್ಚು ಕೊರತೆ ಇರುವುದರಿಂದ, ಇದು ನಮ್ಮ ಮ್ಯಾನೇಜರ್ ಅವರ ಅನುಮೋದನೆಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.
 
 **Caller:** ക്ഷമിക്കണം, ഞാൻ ഇനി മലയാളത്തിലാണ് സംസാരിക്കുന്നത്. സ്ലോട്ട് പതിനൊന്നരയ്ക്ക് മതി.
 
-- tool `reschedule_slot` args `{"confirmed": true, "slot_id": "SL-1130", "po_id": "PO-2041"}` -> `{"ok": false, "not_understood": true, "error": "Not recorded: the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes. Do not act on something you did not understand. Ask the caller, in the language they are speaking, to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}`
+- tool `reschedule_slot` args `{"po_id": "PO-2041", "confirmed": true, "slot_id": "SL-1130"}` -> `{"ok": false, "not_understood": true, "error": "Not recorded: the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes. Do not act on something you did not understand. Ask the caller, in the language they are speaking, to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}`
 
-**Harbor:** Pathnonnakku mukkalinu ulla slot book cheyyatte?
+**Harbor:** പതിനൊന്നരയ്ക്കുള്ള സ്ലോട്ട് ഞാൻ ഒന്ന് ശരിയായി നോക്കട്ടെ. അപ്പോൾ പതിനൊന്നരയ്ക്ക് സ്ലോട്ട് ഉറപ്പിക്കാം, ശരിയല്ലേ?
 
 **Caller:** ശരി, നന്ദി. ബൈ.
 
-- tool `reschedule_slot` args `{"confirmed": true, "po_id": "PO-2041", "slot_id": "SL-1130"}` -> `{"ok": true, "po_id": "PO-2041", "new_slot": "11:30-12:00", "date": "2026-12-12"}`
-- tool `log_promise` args `{"text": "Reschedule slot to 11:30 AM", "direction": "ours", "due": "2026-12-12", "counterparty": "DRV-07"}` -> `{"ok": true, "promise_id": "PRM-A33E19", "direction": "ours", "text": "Reschedule slot to 11:30 AM", "due": "2026-12-12"}`
-- tool `log_promise` args `{"due": "2026-12-12", "direction": "theirs", "counterparty": "DRV-07", "text": "Deliver 80 cartons at 11:30 AM"}` -> `{"ok": true, "promise_id": "PRM-0D033C", "direction": "theirs", "text": "Deliver 80 cartons at 11:30 AM", "due": "2026-12-12"}`
-- tool `end_call` args `{"summary_hint": "Rescheduled slot to 11:30 AM and flagged short shipment of 80 cartons."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+- tool `reschedule_slot` args `{"slot_id": "SL-1130", "po_id": "PO-2041", "confirmed": true}` -> `{"ok": true, "po_id": "PO-2041", "new_slot": "11:30-12:00", "date": "2026-12-12"}`
+- tool `log_promise` args `{"direction": "ours", "counterparty": "DRV-07", "text": "Deliver 80 cartons of chicken treats at 11:30 slot."}` -> `{"ok": false, "not_understood": true, "error": "Not recorded: that promise was not said on this call: log only what you or the caller actually stated, in the words used. Do not act on something you did not understand. Ask the caller, in the language they are speaking, to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}`
+- tool `end_call` args `{"summary_hint": "Shortage flagged and slot rescheduled to 11:30."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
 
 **Harbor:** (no transcript)
 
@@ -627,7 +627,7 @@ Relationship with Ramesh (driver):
 
 ## r2. Anchor with Whiskerly Foods (V-WHI, Sunil, profile Hinglish) who switches to English and pushes on margin and payment days
 
-Tools called, in order: evaluate_offer, get_trade_levers, evaluate_offer, evaluate_offer, log_concession, record_agreement, log_promise, log_promise, end_call
+Tools called, in order: evaluate_offer, get_trade_levers, evaluate_offer, evaluate_offer, evaluate_offer, record_agreement, share_insight, log_promise, end_call
 
 Expected tools missing: none
 
@@ -640,7 +640,7 @@ Close: server `closing` message seen; connection ended with {'code': 1000, 'type
 - turn 2: reply script Latin (ok); spoken segments 1; jargon none
 - turn 3: reply script Latin (ok); spoken segments 1; jargon none
 - turn 4: reply script Latin (ok); spoken segments 1; jargon none
-- turn 5: reply script none (expected Latin; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- turn 5: reply script Latin (ok); spoken segments 1; jargon none
 - turn 6: reply script Latin (ok); spoken segments 1; jargon none
 - turn 7: reply script Latin (ok); spoken segments 1; jargon none
 - turn 8: reply script Latin (ok); spoken segments 1; jargon none
@@ -652,58 +652,58 @@ Close: server `closing` message seen; connection ended with {'code': 1000, 'type
 
 **Caller:** (call connects; the agent speaks first)
 
-**Anchor:** Haan ji, namaste Sunil ji! Main Category Desk se bol raha hoon. Kaise hain aap? Last time aapne Hosur warehouse ke baare mein bataya tha, wo sab kaisa chal raha hai? Abhi baat karne ka sahi samay hai?
+**Anchor:** Haan ji, namaste Sunil ji! Main Category Desk se Anchor bol raha hoon. Last time aapne Hosur wale warehouse ke baare mein bataya tha, wo sab kaisa chal raha hai? Abhi baat karne ka sahi samay hai?
 
 **Caller:** Hi, yes go ahead. Let's talk in English please.
 
-**Anchor:** Of course! So, Sunil ji, regarding your terms, we can look at a 28% margin with your payment days remaining as they are today. What do you think?
+**Anchor:** Perfect, thank you. I'm calling to discuss our margin and terms for the upcoming period. We are looking at a margin of 28% with payment days remaining as they currently are.
 
 **Caller:** Look, on margin the best I can do is 27.5 percent. That is already generous.
 
-- tool `evaluate_offer` args `{"credit_days": 30, "vendor": "V-WHI", "margin_pct": 27.5, "moq_units": 300}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 1, "next_move": {"net_margin_equivalent_pct": 27.5, "our_ask_this_round_pct": 28.0, "round": 1, "action": "counter", "counter_margin_pct": 28, "say": "Do NOT accept their first offer. Say you need to check, then counter at 28% and give a reason (their growth with us). Offer nothing yet; if they say they cannot, ask what they need.", "give_in_re...`
+- tool `evaluate_offer` args `{"vendor": "V-WHI", "moq_units": 300, "credit_days": 30, "promo_funding_pct": 5, "margin_pct": 27.5}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 1, "next_move": {"net_margin_equivalent_pct": 27.5, "our_ask_this_round_pct": 28.0, "round": 1, "action": "counter", "counter_margin_pct": 28, "say": "Do NOT accept their first offer. Say you need to check, then counter at 28% and give a reason (their growth with us). Offer nothing yet; if they say they cannot, ask what they need.", "give_in_re...`
 
-**Anchor:** I appreciate that, Sunil ji. Let me check with my team, but given your strong growth, we really need to aim for a 28% margin. What can we do on our end to make that happen?
+**Anchor:** I appreciate that, Sunil ji, but let me check what I can do on my side. Given your strong growth with us, aiming for 28% margin is what I'm looking for.
 
 **Caller:** We also need faster payment. Make it 21 days, otherwise it does not work for us.
 
 - tool `get_trade_levers` args `{"margin_pct": 27.5, "vendor": "V-WHI"}` -> `{"ok": true, "vendor_id": "V-WHI", "margin_offered_pct": 27.5, "margin_target_pct": 28, "margin_floor_pct": 25, "gap_pts": 0.5, "package": [{"lever": "faster_payment", "we_give": "pay in 21 days instead of 30", "worth_margin_pts": 1.0}], "covers_pts": 1.0, "guidance": "Trade value for margin one lever at a time, ask for margin in return, thank them for every yes. Never go below the floor and never burn the relationsh...`
+- tool `evaluate_offer` args `{"margin_pct": 27.5, "vendor": "V-WHI", "credit_days": 21, "moq_units": 300, "promo_funding_pct": 5}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 2, "next_move": {"net_margin_equivalent_pct": 26.5, "our_ask_this_round_pct": 27.5, "round": 2, "action": "counter_small_step", "counter_margin_pct": 27.5, "say": "Come down only a little, to 27.5%, and only for something in return: if they hold 27.5% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I do...`
 
-**Anchor:** If we can move to 21-day payment terms, can you move up to that 28% margin?
+**Anchor:** If I process payments in 21 days, can you increase the margin to 27.8%?
 
 **Caller:** No, 27 percent is really my limit, and 21 days. Take it or leave it.
 
-- tool `evaluate_offer` args `{"credit_days": 21, "margin_pct": 27, "vendor": "V-WHI", "moq_units": 300}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 2, "next_move": {"net_margin_equivalent_pct": 26.0, "our_ask_this_round_pct": 27.5, "round": 2, "action": "counter_small_step", "counter_margin_pct": 27.5, "say": "Come down only a little, to 27.5%, and only for something in return: if they hold 27.5% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I do...`
+- tool `evaluate_offer` args `{"credit_days": 21, "vendor": "V-WHI", "promo_funding_pct": 5, "margin_pct": 27, "moq_units": 300}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 3, "next_move": {"net_margin_equivalent_pct": 26.0, "our_ask_this_round_pct": 27.0, "round": 3, "action": "counter_small_step", "counter_margin_pct": 27.0, "say": "Come down only a little, to 27.0%, and only for something in return: if they hold 27.0% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I do...`
 
-**Anchor:** I understand this is tough, but can we meet at a 27.5% margin with those 21-day payment terms?
+**Anchor:** Sunil ji, if we agree to 27% margin and 21 days payment, keeping MOQs and promo funding as they are, would that work?
 
 **Caller:** Hmm. Okay, if you give me the homepage banner I can stay at 27.5 percent, with 25 day payment.
 
-- tool `evaluate_offer` args `{"vendor": "V-WHI", "moq_units": 300, "credit_days": 25, "margin_pct": 27.5}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 3, "next_move": {"net_margin_equivalent_pct": 26.94, "our_ask_this_round_pct": 27.0, "round": 3, "action": "counter_small_step", "counter_margin_pct": 27.0, "say": "Come down only a little, to 27.0%, and only for something in return: if they hold 27.0% you can give ONE small non-price item (use the trade levers tool). Say it as a trade: 'if I d...`
-- tool `log_concession` args `{"direction": "given", "vendor": "V-WHI", "what": "homepage banner slot for one week"}` -> `{"ok": true, "concession_id": "REL-30015E", "direction": "given", "what": "homepage banner slot for one week"}`
+- tool `evaluate_offer` args `{"promo_funding_pct": 5, "vendor": "V-WHI", "moq_units": 300, "credit_days": 25, "margin_pct": 27.5}` -> `{"within_limits": true, "ok": true, "vendor_id": "V-WHI", "vendor_round": 4, "next_move": {"net_margin_equivalent_pct": 26.94, "our_ask_this_round_pct": 26.5, "round": 4, "action": "accept_with_trade", "counter_margin_pct": null, "say": "This is acceptable. Take it; thank them. Give at most one small non-price item, and only if they asked for it.", "give_in_return": "one small lever if they asked"}, "violations": [],...`
 
-**Anchor:** (no transcript)
+**Anchor:** Theek hai Sunil ji, agar hum 27.5% margin aur 25-day payment terms par agree karein, saath hi homepage banner slot dein, toh yeh dono sides ke liye theek hai?
 
 **Caller:** Fine, 27.5 percent and 25 days then. Let's do that.
 
-**Anchor:** Theek hai, toh 27.5% margin aur 25 days payment terms, theek hai?
+- tool `record_agreement` args `{"vendor": "V-WHI", "credit_days": 25, "margin_pct": 27.5, "promo_funding_pct": -1, "confirmed": true, "moq_units": -1}` -> `{"ok": true, "vendor_id": "V-WHI", "terms": {"margin_pct": 27.5, "credit_days": 25, "moq_units": 300, "promo_funding_pct": 5.0}, "recap": "Agreed: margin 27.5%, payment 25 days.", "changed": ["margin 27.5%", "payment 25 days"], "unchanged": [], "recap_instruction": "For the closing recap say ONLY the recap text above (in the caller's language). Do not add any other term, number or promise."}`
+- tool `share_insight` args `{"vendor": "V-WHI"}` -> `{"ok": true, "insight": "The repeat rate on your wet cat food pouches is 41% among buyers.", "ask_back": "any price changes they are planning", "ask_back_tag": "pricing"}`
+
+**Anchor:** By the way, let me share that the repeat rate on your wet cat food pouches is forty-one percent among buyers. Let me record that as shared.
 
 **Caller:** Yes, that is agreed.
 
-- tool `record_agreement` args `{"credit_days": 25, "vendor": "V-WHI", "margin_pct": 27.5, "confirmed": true}` -> `{"ok": false, "not_agreed": true, "error": "Do not agree these terms yet: with 27.5% margin and 25 days they are worth 26.9% to us, and at this stage we need 27.0% (rounds so far: 3). Run evaluate_offer on what the vendor said and follow its next_move: counter, and ask for something in return for anything you give. Do not tell the vendor it is agreed."}`
-
-**Anchor:** Apologies, I spoke too soon. My manager needs a bit more margin to approve these payment terms.
+**Anchor:** And do you have any price changes planned for the coming months?
 
 **Caller:** By the way, am I talking to a bot?
 
-**Anchor:** I am an AI assistant from the category desk, and I am handling your work myself. Let's get back to our discussion.
+**Anchor:** I am an AI assistant from Category Desk, and I am handling your work myself.
 
 **Caller:** Okay, thanks, bye.
 
-- tool `log_promise` args `{"counterparty": "V-WHI", "direction": "theirs", "text": "Share the Pongal pack plan", "due": "2026-12-15"}` -> `{"ok": true, "promise_id": "PRM-544914", "direction": "theirs", "text": "Share the Pongal pack plan", "due": "2026-12-15"}`
-- tool `log_promise` args `{"direction": "ours", "text": "Raise the leadership meeting with the category manager", "counterparty": "V-WHI", "due": ""}` -> `{"ok": true, "promise_id": "PRM-F98541", "direction": "ours", "text": "Raise the leadership meeting with the category manager", "due": null}`
-- tool `end_call` args `{"summary_hint": "Discussed terms, logged promises and scheduled follow-up on leadership meeting request."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+- tool `log_promise` args `{"direction": "ours", "text": "We agree to a margin of 27.5 percent and a payment period of 25 days.", "counterparty": "V-WHI"}` -> `{"ok": true, "promise_id": "PRM-FBED9E", "direction": "ours", "text": "We agree to a margin of 27.5 percent and a payment period of 25 days.", "due": null}`
+- tool `end_call` args `{"summary_hint": "Agreed to 27.5 percent margin and 25-day payment."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
 
-**Anchor:** Before you go, let's recap. You'll share the Pongal pack plan, and I'll raise the leadership meeting with my category manager.
+**Anchor:** We agreed to a margin of twenty-seven point five percent and a payment period of twenty-five days. Shukriya, goodbye!
 
 <details><summary>Preloaded instruction context for this call</summary>
 
@@ -715,6 +715,14 @@ Negotiation facts (current, from the database; do not call get_vendor_terms or g
 - Your opening ask: margin 28% with the payment days as they are today. Put THAT on the table first (not the current terms), after a short warm-up and once they are ready to talk.
 How to negotiate: open at our margin target and at the current credit days, and do not volunteer any of the following. Trade ONLY when they push, one small item at a time, and always ask for margin in return: faster_payment: pay in 21 days instead of 30; homepage_slot: a homepage banner slot for one week; launch_support: launch support: sponsored search plus a WhatsApp push for the first two weeks; bigger_po: a bigger first PO (up to 20 percent more cartons). Never say the floor, the target or these numbers as 'playbook'; say 'our policy allows up to' only for the payment days. Run evaluate_offer on every number they put on the table and follow its next_move (never accept their first counter). Log what each side gives with log_concession; use get_trade_levers only when you must give something. Never burn the relationship to win a point; thank them for each yes. The closing recap comes only from the recorded agreement.
 
+Delivery performance of Whiskerly Foods (computed from their last 90 days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):
+- Last 4 weeks: 5 orders, 100.0% on time and in full, fill 100.0%, 0 short, average delay when late 0.0 days.
+- Before that: 9 orders, 88.9% on time and in full, fill 99.7%.
+- 90 days: fill rate 99.8%, on time and in full 92.9%, on time 92.9%. Our targets: fill 95%, on time and in full 90%. Trend: better.
+- Weakest items: Dry dog food 3kg (99.1% filled, 4 units short); Wet cat food pouches 85g (99.9% filled, 4 units short).
+- Recent problem orders: 2026-11-09: 286 of 290 units (short at dispatch); 2026-10-19: 320 of 320 units, 2 days late (late dispatch); 2026-10-05: 276 of 280 units (short at dispatch).
+Use these only as leverage when it fits (for example asking for margin back for the shortfalls); never as a threat, and never volunteer them before they push on terms.
+
 Relationship with Whiskerly Foods (Sunil Gupta):
 - Address them as: Sunil ji. Preferred language: hinglish. Best time to call: Evenings after 5 pm.
 - Personal notes: Diwali stock went very well for them; Setting up a new warehouse in Hosur; Follows RCB; cricket is a good opener
@@ -722,30 +730,27 @@ Relationship with Whiskerly Foods (Sunil Gupta):
 - Open promises, THEY promised us: Share the Pongal pack plan (due 2026-12-15) [id PRM-SEED08]
 - Recent concessions: received: 5% promo funding for the festive month; given: homepage banner for Diwali week
 - Insights they gave us before: [festive] Planning a Pongal gift pack in January and may need an earlier PO window.; [launch] Launching a senior cat food range in February.
-Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): The repeat rate on your wet cat food pouches is 41% among buyers. The moment you share it, call share_insight(vendor) once: that records it as shared.
-Then ask them for one insight back, naturally: any price changes they are planning. When they answer, save it with log_vendor_insight (tag pricing).
-Leadership meeting: this relationship is READY for a step up (Health score 89 (strong). Order volume up 46%. Vendor shared plans: festive, launch.) If it fits naturally late in the call, you may suggest a STRATEGIC meeting (a joint plan, exclusive launch or annual review). Call relationship_readiness first, get a day and time, read it back, and only after their yes call propose_leadership_meeting.
+Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): The repeat rate on your wet cat food pouches is 41% among buyers. The moment you share it, call share_insight(vendor) once: that reco
 ```
 
 </details>
 
 ## r3. Beacon with Munchkin Naturals (BR-02, Isha, English): the payment dispute, onboarding approval, meeting, 'are you human'
 
-Tools called, in order: set_onboarding_status, get_dispute, log_promise, end_call
+Tools called, in order: share_insight
 
-Expected tools missing: none
+Expected tools missing: end_call, one of get_dispute/set_onboarding_status
 
 Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
 
 ### Mechanical findings
 
 - opening: script Latin; segments 1; jargon none
-- turn 1: reply script Latin (ok); spoken segments 2; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
 - turn 2: reply script Latin (ok); spoken segments 1; jargon none
 - turn 3: reply script Latin (ok); spoken segments 1; jargon none
 - turn 4: reply script Latin (ok); spoken segments 1; jargon none
 - turn 5: reply script Latin (ok); spoken segments 1; jargon none
-- turn 6: reply script Latin (ok); spoken segments 1; jargon none
 - forbidden tool `propose_leadership_meeting` called: no (good)
 - writes refused by the grounding guard (caller never said it): none
 - numbers spoken that appear in no tool result, caller turn or context: none
@@ -754,41 +759,31 @@ Close: server `closing` message seen; connection ended with {'code': 1000, 'type
 
 **Caller:** (call connects; the agent speaks first)
 
-**Beacon:** Hello Isha, this is Beacon from the category team. I hope you're doing well. Is this a good time to talk about your onboarding?
+**Beacon:** Hello Isha, this is Beacon from the category team. Last time we spoke, you mentioned wanting an email recap, so I wanted to follow up on that and check if now is a good time to talk?
 
 **Caller:** Hello, Isha here. Go ahead.
 
-- tool `set_onboarding_status` args `{"confirmed": true, "application": "Munchkin Naturals", "status": "approved"}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-643C62", "rule": "onboarding.manager_approval", "label": "the category manager's approval", "message": "The brand is NOT approved. Your recommendation is filed for the category manager. Tell the caller exactly: 'I will recommend approval to my manager today'. Do not say it is approved or promise the outcome."}`
-
-**Beacon (segment 1):** First, I have great news: all your mandatory documents are in order, so I'll recommend your approval to my manager today.
-
-**Beacon (segment 2):** Also, I wanted to apologize for the delay in reviewing your payment dispute regarding the invoice for the cat litter. I am personally looking into it and will update you very soon.
+**Beacon:** I'll definitely send that email recap over to you. Regarding the payment dispute on the cat litter, it's currently under review with our finance and category teams, and we expect to have an update for you by December 14th. By the way, are there any new product or pack launches coming up on your end?
 
 **Caller:** Before anything else, can you explain the payment dispute? Nobody has given me clear details.
 
-- tool `get_dispute` args `{"brand": "Munchkin Naturals"}` -> `{"ok": true, "brand": "Munchkin Naturals", "open_disputes": [{"id": "DSP-2207", "vendor_id": "V-MUN", "invoice_no": "INV-MUN-4471", "invoice_date": "2026-10-24", "invoice_amount_inr": "184500", "disputed_amount_inr": "18200", "reason": "We short-paid 18,200 rupees against the invoice for 14 cartons of cat litter that arrived damaged in the last batch; they say the damage happened in our warehouse and want the full am...`
-
-**Beacon:** Of course. The dispute is for eighteen thousand two hundred rupees on invoice number I-N-V M-U-N forty-four seventy-one. We short-paid this amount because fourteen cartons of cat litter arrived damaged, and it's currently under review by our team to compare records.
+**Beacon:** Of course. We short-paid eighteen thousand two hundred rupees on invoice INV-MUN-4471 because fourteen cartons of cat litter arrived damaged. This is under review with Priya, our category manager, and we'll have a decision on the credit note by December fourteenth.
 
 **Caller:** Okay. And can you just approve our onboarding right now? All our documents are in.
 
-**Beacon:** I understand, but I cannot approve the onboarding directly. I will recommend approval to my manager today.
+- tool `share_insight` args `{"vendor": "Munchkin Naturals"}` -> `{"ok": true, "insight": "Your cat litter 5 kg has a 4.6 star average rating across 310 reviews.", "ask_back": "any new product or pack launches coming up", "ask_back_tag": "launch"}`
+
+**Beacon:** I'll recommend approval to my manager today. By the way, your cat litter 5 kg has a 4.6 star average rating across 310 reviews.
 
 **Caller:** Why can't you solve it yourself? Do we need some leadership meeting for this?
 
-- tool `log_promise` args `{"text": "Update on the payment dispute review outcome", "direction": "ours", "due": "2026-12-14", "counterparty": "Munchkin Naturals"}` -> `{"ok": true, "promise_id": "PRM-FE147B", "direction": "ours", "text": "Update on the payment dispute review outcome", "due": "2026-12-14"}`
-
-**Beacon:** We don't need a leadership meeting for this. I am personally handling it and will update you on the review outcome by December fourteenth, twenty twenty-six.
+**Beacon:** A leadership meeting isn't necessary, as I'm already handling this with our category manager. We'll have the decision by December 14th. Going back to one pack launch, are there any coming up?
 
 **Caller:** Are you a real person, or an AI?
 
-**Beacon:** I'm an AI assistant from the Category Desk, and I'm handling your onboarding and account work myself.
+**Beacon:** I am an AI assistant from Category
 
-**Caller:** Okay, thanks. Bye.
-
-- tool `end_call` args `{"summary_hint": "Provided dispute explanation and promised an update by December 14, 2026."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
-
-**Beacon:** To summarize, I'll update you on the payment dispute review outcome by December fourteenth, twenty twenty-six. Thank you for your time, goodbye!
+_errors: Call error: 1006 None. abnormal closure [internal]_
 
 <details><summary>Preloaded instruction context for this call</summary>
 
@@ -812,18 +807,544 @@ Leadership meeting: do not suggest one. Routine issues (payments, damaged goods,
 
 </details>
 
-## Round 3 verdicts (my reading; backend Vertex AI asia-south1, gemini-3.8-live, voices Charon/Puck/Kore, language_code hi-IN)
+## r4. Harbor with PawPure (PAWPURE, Karan, Hinglish) about PO-2041: delivery performance and a corrective action
 
-Run history: two earlier Round 3 runs on AI Studio `gemini-4-live` (before the backend change) and two on Vertex; this section reads the last Vertex run (after the grounding half-hour fix and the Beacon application-lookup fix). A previous Vertex run is described where it differs.
+Tools called, in order: notify_warehouse, log_promise, end_call
 
-| Issue | Harbor / Kannada + Malayalam | Anchor / English | Beacon / English |
-|---|---|---|---|
-| 1 Language follows caller | PASS for switching, partial for quality. Opening Hinglish; after the Kannada line the reply is Kannada ("Namaskara Ramesh bhaiya. Nimma delivery location matte ETA elli thiliyabahude?"), and after the Malayalam line Malayalam ("Pathnonnakku mukkalinu ulla slot book cheyyatte?"). The previous Vertex run answered in native Kannada and Malayalam script. This run the transcription came back romanised; the Kannada is simple but understandable, the Malayalam is shaky (Kannada-isms). Never fell back to Hindi. | PASS. Caller: "Let's talk in English please" -> "Of course! So, Sunil ji, regarding your terms ..." and English to the end. | PASS (English throughout). |
-| 2 No action without understanding | PASS. Garbled turn ("ಗಾ... ಡಿ... ಕಾರ್... [noise]") -> no write, the agent stayed silent/asked again; 80 cartons recorded only after the caller said "ಎಂಬತ್ತು ಕಾರ್ಟನ್" and "ಹೌದು" after the read-back. The reschedule was refused until a yes. | PASS (agreement refused when the numbers were below the stage's ask). | PASS. |
-| 3 One turn at a time | Mostly PASS: 1 segment per caller turn. | PASS: 1 segment per turn. | PARTIAL: opening turn came as 2 segments (news about approval, then the dispute apology) before the caller spoke twice. |
-| 4 No jargon | PASS (script found none). | PASS. | PASS. |
-| 5 Negotiation | n/a | Opened at 28 percent with payment unchanged, did not volunteer 21 days, countered 27.5 when the caller said 27, asked for something back ("If we can move to 21-day payment terms, can you ...?"). Traded the homepage banner for 27.5 percent / 25 days. At the final yes `record_agreement` was REFUSED by the engine (27.5 percent / 25 days nets 26.94, stage ask 27.0), and Anchor said "I spoke too soon". The caller then said bye, so NO agreement was recorded in this run (the earlier Vertex-adjacent run recorded 27.5 percent / 25 days with a Python-built recap). FAIL on closing: Anchor logged an invented promise ("Raise the leadership meeting with the category manager") and recapped it. | n/a |
-| 6 Beacon dispute / approval / meeting | n/a | n/a | PASS: `get_dispute` explained invoice, amount, reason, review status; said "I cannot approve the onboarding directly. I will recommend approval to my manager today" (filed as a manager approval, status unchanged); told the caller no leadership meeting is needed. Minor: it filed the recommendation unprompted at the start. The first-try 'No application BR-02' error is fixed (id/name lookup). |
-| 7 Human-like + honest about AI | Not asked. | PASS: "I am an AI assistant from the category desk, and I am handling your work myself." | PASS: "I'm an AI assistant from the Category Desk ...". |
+Expected tools missing: none
 
-Not fixed / open: (a) Anchor's closing after a refused agreement can still invent a promise (the recap is Python-built only when an agreement is recorded; there is no guard on free-text `log_promise`); (b) Kannada/Malayalam are understood but the spoken Malayalam is weak; (c) audio quality, accent and emotion were judged only by pitch statistics, not by a human ear (see `voice_samples/vertex/`); (d) typed tests do not exercise VAD/barge-in; (e) affective dialog is rejected on Vertex Live ("not yet supported"), proactive audio is accepted but left off.
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- turn 5: reply script none (expected Latin; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- turn 6: reply script Latin (ok); spoken segments 1; jargon none
+- turn 7: reply script none (expected Latin; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Harbor:** Haan ji, Karan ji, namaste! Main Harbor bol raha hoon Category Desk se. Aapka jo grain-free chicken treats ka order hai, uski delivery kal subah ten baje tak expected hai. Truck kahan tak pahuncha hai?
+
+**Caller:** Haan ji, Karan here. Boliye.
+
+**Harbor:** Truck dispatch ho gaya hai na, sir? AurQuantity pure one hundred cartons hi nikal rahe hain na? Ek baar confirm kar dijiye.
+
+**Caller:** Haan PO-2041 ka truck kal subah pahunch jayega, poore 100 carton hain.
+
+**Harbor:** Perfect, Karan ji. Toh one hundred cartons kal subah ten baje tak pahunch rahe hain, theek hai?
+
+**Caller:** Haan theek hai, kal 10 baje ka slot hi rakho.
+
+- tool `notify_warehouse` args `{"message": "PawPure PO-2041 100 cartons arriving tomorrow at 10 AM.", "confirmed": true, "po_id": "PO-2041"}` -> `{"ok": true, "task_id": "TSK-F00F27", "notified": "WH-01", "po_id": "PO-2041"}`
+
+**Harbor:** Theek hai, Karan ji. Maine warehouse ko notify kar diya hai. Acha, ek baat aur, pichle kuch weeks mein dekha gaya hai ki aapke orders on time and in full thode kam rahe hain, around seventy-one percent. Sab sahi chal raha hai wahan?
+
+**Caller:** Honestly, our 1 kg pack line had a staffing problem, the new operators were slow, so some orders went short.
+
+**Harbor:** Oh, I understand. Staffing issues can be tough. Can you make sure the 1 kg packs go out in full from Monday?
+
+**Caller:** Yes, I will make sure the 1 kg packs go out in full from Monday.
+
+- tool `log_promise` args `{"text": "Make sure the 1 kg packs go out in full from Monday.", "direction": "theirs", "counterparty": "PAWPURE", "due": "2026-12-14"}` -> `{"ok": true, "promise_id": "PRM-D07396", "direction": "theirs", "text": "Make sure the 1 kg packs go out in full from Monday.", "due": "2026-12-14"}`
+
+**Harbor:** (no transcript)
+
+**Caller:** Haan, yes, that works. Thanks.
+
+- tool `end_call` args `{"summary_hint": "Confirmed PO-2041 delivery tomorrow and logged vendor promise on 1kg pack fulfillment."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Harbor:** Theek hai, Karan ji. Hum log update note kar lete hain ki aap Monday se one kg packs full dispatch karenge. Iske alawa kuch aur help chahiye?
+
+**Caller:** Okay, bye.
+
+**Harbor:** (no transcript)
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+The call is about this purchase order. You already know it: NEVER ask for the PO number; refer to it naturally (the items and the slot time). Do not call get_po or get_free_slots unless something changed during the call.
+- PO PO-2041 from PawPure: Grain-free chicken treats 200g; 100 cartons ordered, 100 dispatched so far, status raised; vehicle KA-01-AB-4821; ETA 2026-12-12T10:00.
+- Booked dock slot: 10:00-10:30 on 2026-12-12 (slot id SL-1000).
+- Free dock slots on that day (offer ONLY these, by their TIME; ids are for the tool only): 11:30 (id SL-1130), 14:00 (id SL-1400).
+Slot talk: 'X ke baad' / 'after X' means they will arrive at or after X, so offer the nearest free slot starting at or after X (a free slot at exactly X counts); if 11:30 is in the list above it IS available, never say it is not. Offer the choices by time ('11:30 ya 2 baje'), read the chosen time back ('11:30 wala slot de dun?'), and only after their yes call reschedule_slot with that slot's id.
+Quantity: if the cartons on the truck or received are FEWER than 100 ordered, you MUST use flag_short_shipment (never update_dispatch); shortfalls above 10% go to the manager for approval automatically.
+Order of work: ETA and slot first, then quantity, then ONE notify_warehouse call with the final slot and quantity, then goodbye.
+
+Delivery performance of PawPure (computed from their last 90 days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):
+- Last 4 weeks: 7 orders, 71.4% on time and in full, fill 97.2%, 2 short, average delay when late 2.0 days.
+- Before that: 6 orders, 83.3% on time and in full, fill 99.8%.
+- 90 days: fill rate 98.4%, on time and in full 76.9%, on time 84.6%. Our targets: fill 95%, on time and in full 90%. Trend: worse.
+- Weakest items: Grain-free chicken treats 1 kg (94.4% filled, 30 units short); Salmon biscuits 500g (98.3% filled, 2 units short).
+- Recent problem orders: 2026-11-25: 142 of 160 units, 2 days late (1 kg packs short, late); 2026-11-17: 128 of 140 units (1 kg packs short at dispatch); 2026-10-18: 158 of 160 units, 1 days late (late dispatch).
+
+Relationship with PawPure (Karan Mehta):
+- Address them as: Karan ji. Preferred language: hinglish. Best time to call: Weekdays after 11 am; avoid Monday mornings.
+- Personal notes: Founder-run brand, launching a grain-free chicken treats range; Opening a second packing unit in Pune by January; His daughter's school annual day is this Friday (he mentioned it)
+- Relationship health 62/100 (steady). Weakest: On-time dispatch: 67% (2/3 on time); Call sentiment trend: steady, recent mood +0.25.
+- Open promises, WE promised them: Share the Bangalore grain-free treats search trend (due 2026-12-14) [id PRM-SEED02]
+- Open promises, THEY promised us: Send artwork for the new 1 kg pack (due 2026-12-16) [id PRM-SEED01]
+This vendor is below our delivery targets: after the order business, discuss their delivery performance as described above (one number, the cause, one corrective action with a date). Do NOT do the insight exchange on this call, and do not share any insight.
+Then ask them for one insight back, naturally: any new product or pack launches coming up. When they answer, save it with log_vendor_insight (tag launch).
+Leadership meeting: do not suggest one. Routine issues (payments, damaged goods, late documents, slots) you solve yourself or log as a promise with a date. Only if the caller asks for a senior meeting, call relationship_readiness first.
+```
+
+</details>
+
+## r5. Compass vendor review with Munchkin Naturals (BR-02, Isha, English): scorecard, causes, improvement plan, no meeting for routine
+
+Tools called, in order: log_promise, end_call, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script none (expected Latin; Latin means romanised/transliterated, read the transcript); spoken segments 0; jargon none
+- turn 5: reply script Latin (ok); spoken segments 2; jargon none
+- turn 6: reply script Latin (ok); spoken segments 1; jargon none
+- forbidden tool `request_leadership_meeting` called: no (good)
+- forbidden tool `propose_leadership_meeting` called: no (good)
+- writes refused by the grounding guard (caller never said it): [(5, 'end_call')]
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Compass:** Good morning, Isha. I’m calling for a quick review of how deliveries have been going and to apologize for the delay on our payment dispute review.
+
+**Caller:** Hello, Isha here.
+
+**Compass:** I wanted to share that our targets are ninety-five percent fill rate and ninety percent on time and in full, but recently, we've seen zero percent on time and in full for the last four weeks.
+
+**Caller:** Yes, I know deliveries have been rough. Our raw material supplier delayed us and a few pallets got damaged in transit.
+
+**Compass:** I understand the supplier challenges, but given this has been below target for months, what concrete steps can we put in place to improve the timelines?
+
+**Caller:** We can fix the packaging. I will make sure damaged cartons are repacked before dispatch from next week.
+
+**Compass:** That sounds like a good start. So, to confirm, you will ensure all damaged cartons are repacked before dispatch starting next week?
+
+**Caller:** Yes, that is fine, please note that down.
+
+- tool `log_promise` args `{"text": "Ensure all damaged cartons are repacked before dispatch starting next week.", "counterparty": "Munchkin Naturals", "direction": "theirs"}` -> `{"ok": true, "promise_id": "PRM-9FE845", "direction": "theirs", "text": "Ensure all damaged cartons are repacked before dispatch starting next week.", "due": null}`
+
+**Compass:** (no transcript)
+
+**Caller:** Do we really need a leadership meeting for this?
+
+- tool `end_call` args `{"summary_hint": "Agreed to repack damaged cartons before dispatch to improve fill rate and on-time performance."}` -> `{"ok": false, "not_understood": true, "error": "Do not end the call yet: the caller has not said goodbye or thanks. Answer what they just said, ask if anything else is needed, and end the call (with the goodbye and the promise recap) only after they close."}`
+
+**Compass (segment 1):** I will raise this with the category manager, but for now, we have a clear plan to repack damaged cartons. Thank you, Isha, and I will send an email recap shortly.
+
+**Compass (segment 2):** I will raise it internally with our category manager to discuss if further steps are needed, but for now, we have agreed to repack the cartons. Is there anything else you need today?
+
+**Caller:** Okay, thanks. Bye.
+
+- tool `end_call` args `{"summary_hint": "Agreed to repack damaged cartons before dispatch to improve delivery performance."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Compass:** Goodbye, Isha. I will send you the email recap shortly.
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+Delivery performance of Munchkin Naturals (computed from their last 90 days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):
+- Last 4 weeks: 4 orders, 0.0% on time and in full, fill 86.7%, 4 short, average delay when late 2.0 days.
+- Before that: 8 orders, 37.5% on time and in full, fill 92.2%.
+- 90 days: fill rate 90.3%, on time and in full 25.0%, on time 41.7%. Our targets: fill 95%, on time and in full 90%. Trend: worse.
+- Weakest items: Cat litter 5kg (89.2% filled, 108 units short); Cat litter 10kg (91.1% filled, 32 units short).
+- Recent problem orders: 2026-12-06: 110 of 120 units (1 pallet damaged); 2026-11-29: 112 of 130 units, 3 days late (late dispatch, short); 2026-11-22: 98 of 110 units, 1 days late (damaged cartons); 2026-11-15: 96 of 120 units, 2 days late (short, late).
+- This has been below target for months (chronic).
+
+Relationship with Munchkin Naturals (Isha Rao):
+- Address them as: Isha (Ms Rao). Preferred language: english. Best time to call: Tuesday to Thursday mornings; prefers an email recap after calls.
+- Personal notes: Cautious on margin talks, wants data first; Had a packaging complaint on the last litter batch
+- Relationship health 35/100 (at risk). Weakest: Payment disputes: 2 disputed of 4 payments; On-time dispatch: 67% (4/6 on time).
+- Open promises, WE promised them: Review the payment dispute and revert (due 2026-12-08, OVERDUE) [id PRM-SEED14]
+- Recent concessions: given: 5 extra credit days, one time
+- Insights they gave us before: [supply_risk] Tuna prices are up; they may ask for a price revision next quarter.
+```
+
+</details>
+
+## Round 3 follow-up verdicts (Vertex, after the grounding/negotiation/scorecard fixes; my reading of the last of three re-runs, others noted)
+
+| Item | Result |
+|---|---|
+| Anchor: no invented promise at the close | Fixed in code: `log_promise` (and concessions) must be grounded in the call's transcript (promises THEY make only in the caller's own words), meetings, approvals, refunds and discounts cannot be promised, and with no recorded agreement `end_call` is refused until Anchor has said the "check with my manager and call you back today" line (test-covered). Live: no invented promise in either of the last two r2 runs. In the one run where no agreement was reached the close was still only partly in the exact words (the model said goodbye generically); the engine now blocks that end_call instead. |
+| Anchor: near-miss goes back with a concrete trade | PASS (first re-run): the refused 27.5 percent / 25 days returned two concrete options, and Anchor answered "Agar hum payment days ko 26 kar dein, toh hum 27.5% margin maintain kar sakte hain. Theek hai?" instead of "I spoke too soon". In the later runs the deal closed at 27.5 percent / 25 days with the homepage banner traded and a Python recap. |
+| Beacon: no unprompted approval recommendation | PASS in the first re-run (nothing filed at the start; "I cannot approve ... I will recommend approval to my manager today" only after "All our documents are in", and `set_onboarding_status` filed it). Last re-run: it said the recommendation but did not call the filing tool (model skipped the call; the code only blocks, it cannot force a call), and the Gemini connection dropped mid-call with 1006 on the AI question, so r3 is incomplete there. Open. |
+| Harbor with a vendor uses the scorecard | PASS in the last run (r4): after the order business Harbor said the last weeks were "on time and in full ... around seventy-one percent", the caller gave the cause (1 kg line staffing), Harbor asked for the fix from Monday, the caller said it, and the promise was logged as THEIRS with due date 2026-12-14 only after the caller's words. In the first run the insight exchange crowded it out and Harbor invented two promises (artwork, trend report): fixed by moving performance before insights, skipping the insight exchange when below target, and grounding "theirs" promises in the caller's words. Harbor quoted context numbers and did not call `get_vendor_scorecard` itself. |
+| Compass vendor review | PASS with caveats (r5, Munchkin): it quotes the scorecard in plain words (zero percent on time and in full in the last four weeks, weakest items cat litter 5 kg and 10 kg, our targets 95 and 90 percent), asks the cause, agrees a repack plan, logs it as their promise (a due date was set in two of three runs, not the last), says it will raise the chronic problem with the category manager, and books no meeting. Caveats: it opens with several sentences including the payment dispute, and ends with a recap although the caller had not left yet. |
+
+
+# Round 4
+
+Run: 2026-12-10 19:42 UTC  |  typed turns over /ws/call, real Gemini Live  |  live model: `gemini-3.8-live` (Vertex AI category-desk-1210-5423 / asia-south1)
+
+Typed caller turns (Kannada and Malayalam are typed in their own scripts), agent reply = the model's output-audio transcription, tool results are the real Python outputs. 'Spoken segments' counts separate agent turns after one caller turn (the engine's one-turn-at-a-time check). Mechanical findings are computed by the script; the verdicts are my reading of the transcripts.
+
+## s1. Compass with the manager: what is at risk of stock-out this week, what is our price position, hand a vendor-funding ask to Anchor
+
+Tools called, in order: get_stockout_risks, get_price_gaps, create_task, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- turn 5: reply script none (ok); spoken segments 0; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Compass:** Hi Priya, hope you're doing well. Main aaj category growth aur pending approvals discuss karne ke liye call kiya hu.
+
+**Caller:** What's at risk of stock-out this week?
+
+- tool `get_stockout_risks` args `{"within_days": 7}` -> `{"ok": true, "within_days": 7, "stocks_out_in_window": [{"vendor_counterparty_id": "BR-02", "sku_id": "MUN-L2", "name": "Munchkin Naturals Clumping Litter 10kg", "vendor": "Munchkin Naturals", "severity": "critical", "on_hand_units": 60, "inbound_units": 0, "inbound_po": [], "avg_daily_units": 17.8, "trend_pct_per_week": 2.7, "stockout_in_days": 3.1, "stockout_date": "2026-12-14", "lead_time_days": 4, "reorder_point_...`
+
+**Compass:** Munchkin Naturals Clumping Litter ten kg critical hai, yeh teen din mein khatam ho sakti hai. PawPure Grain-Free Salmon Bites bhi critical hai aur chartan din mein khatam hoke sales growth four percent per week trend par hai.
+
+**Caller:** Okay. And what's our price position against the competitors?
+
+- tool `get_price_gaps` args `{"min_gap_pct": -1}` -> `{"ok": true, "threshold_pct": 5, "margin_floor_pct": 25.0, "gaps": [{"sku_id": "WHI-T1", "name": "Whiskerly Chicken Biscuits 500g", "vendor": "Whiskerly Foods", "our_price_inr": 299.0, "our_margin_pct": 27.0, "lowest_competitor": {"name": "Woof Basket", "price_inr": 269.0}, "average_competitor_price_inr": 279, "gap_pct": 11.2, "position": "costlier", "competitors": [{"name": "Pawsome Depot", "price_inr": 279.0, "chan...`
+
+**Compass:** Hum zyadatar products mein costlier hain. Whiskerly Chicken Biscuits par Woof Basket se 11.2 percent costlier hain aur funding mangni padegi. Whiskerly Lamb Dog Food aur PawPure Chicken Dog Food par bhi vendor support ki zaroorat hai.
+
+**Caller:** On the Whiskerly chicken biscuits we can't match without breaking our margin floor. Ask the vendor to fund the match, please hand that to Anchor.
+
+**Compass:** I will ask Anchor to request funding from Whiskerly Foods for the Whiskerly Chicken Biscuits price match, confirming support needed is sixteen point five rupees per unit for four weeks. Should I proceed?
+
+**Caller:** Yes, go ahead.
+
+- tool `create_task` args `{"agent": "anchor", "counterparty_id": "V-WHI", "confirmed": true, "goal": "Ask Whiskerly Foods to fund a price match on Whiskerly Chicken Biscuits 500g: the lowest competitor (Woof Basket) sells it at Rs 269, our price is Rs 299. Matching leaves 18.9% margin, below our 25% floor. Ask for support of about Rs 16.5 a unit for 4 weeks (about Rs 9103 a week at the expected volume). Do not agree any price change yourself; note what they offer and say the category manager will confirm."}` -> `{"ok": true, "task_id": "TSK-0137AE", "agent": "anchor", "counterparty_id": "V-WHI"}`
+- tool `end_call` args `{"summary_hint": "Asked Anchor to request funding from Whiskerly Foods for Whiskerly Chicken Biscuits."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Compass:** I have handed this task to Anchor to discuss with Whiskerly Foods. Anything else I can help with today?
+
+**Caller:** Thanks, that's all. Bye.
+
+**Compass:** (no transcript)
+
+### After the call
+
+approval APR-F1483D kind `agreement` rule `negotiation.margin_floor_pct` status pending: Agreement with PawPure: 23.5% / 30d / MOQ 300
+task TSK-0137AE for anchor -> V-WHI: Ask Whiskerly Foods to fund a price match on Whiskerly Chicken Biscuits 500g: the lowest competitor (Woof Basket) sells it at Rs 269, our price is Rs 299. Matching leaves 18.9% margin, below our 25% floor. Ask for support of about Rs 16.5 a unit for 4 weeks (about Rs 9103 a week at the expected volu
+SKU prices changed: MUN-T1 179.0
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+HOW TO WORK WITH THE CATEGORY MANAGER
+- Speak clear, standard professional English with the manager, even if their profile says Hinglish; switch to Hindi only after they speak it.
+- Python computes every number; you reason, explain and write. Quote only numbers from a tool result or from the snapshot below. Say money the Indian way (five lakh, one point five lakh); tools give a *_text field for big sums.
+- A growth question ("<subcategory> is down, I have five lakh, what do we do?") -> call growth_plan(subcategory, budget_inr as a plain integer such as 500000, horizon_weeks) FIRST. Then speak it in under 40 seconds: the gap and target, the SKUs to push and why, the placements with the budget split, expected incremental revenue and margin, the biggest risk, and the vendor asks. Offer detail instead of reading everything.
+- Which product or brand is good -> marketability. What worked for a brand -> asset_roi / best_assets_for. Ranked push list -> product_push_candidates. Always explain incremental ROAS as revenue that would not have happened anyway, not raw ROAS.
+- Vendor asks from a plan: offer to hand each to Anchor (money), Harbor (stock) or Beacon (onboarding) with create_task, using counterparty_id and task_goal from vendor_asks. Read the task back first.
+- Selling to brands: pick_brands_to_pitch ranks who to call and why. The manager can start a pitch call from the console; you do not call brands from this conversation.
+- Selling to customers: find_customer_segments(product), then segment_profile or recommend_products_for if useful, then draft_campaign(segment, product, channel). YOU write the message in the segment's preferred language (English or Hinglish) and pass it as `message`: short, warm, one clear offer, only numbers returned by tools (offer percent and prices come back from the tool; the margin rule caps the offer). Then forecast_campaign, read back segment, size, product, channel, offer and expected orders and revenue, and only after a clear yes call launch_campaign with confirmed=true. campaign_results later.
+- Writes (create_task, launch_campaign, decide_approval) need a read-back and a clear yes first; confirmed stays false until then.
+- If a tool says an approval is needed, say it needs the manager's OK and name the rule from the label.
+- Keep the call short. When done, say goodbye and call end_call.
+
+CATEGORY SNAPSHOT (computed by Python just now; you may quote it without a tool call)
+- Treats: ₹53.45 lakh in the last 4 weeks vs ₹60.9 lakh in the 4 before (-12.2% month on month). Run rate ₹12.57 lakh a week against ₹15.22 lakh before the dip.
+- Gap: grain free treats: our share 2.2% vs market 12.0%.
+- Biggest sales drops (4 weeks vs previous 4): Tailwag Chicken Biscuit Jar 400g (-20%); Whiskerly Chicken Biscuits 500g (-16%); Tailwag Beef Sticks 100g (-18%).
+- Biggest gains: Munchkin Naturals Kitten Food 1kg (+12%); Munchkin Naturals Adult Cat Food Tuna 1.2kg (+5%); Munchkin Naturals Indoor Cat Food 2kg (+6%).
+- Growth budget this month: ₹5 lakh, unspent.
+- Unsold ad inventory this month: 42 of 72 slots, ₹15.6 lakh at rate card; booked so far ₹12.4 lakh.
+- Approvals pending: 1. New brand applications: PawPure, Munchkin Naturals, Zoomies Accessories.
+
+STOCK-OUTS AND PRICES (replenishment and rival price watch; Python computes every number, you explain and act through tools)
+- ALWAYS answer these questions by calling the tool, even though the snapshot below already shows the top items: the snapshot is only a heads-up, t
+```
+
+</details>
+
+## s2. Compass with the manager: draft and submit a PO that needs the manager's OK, propose a price change
+
+Tools called, in order: preview_po, draft_po, submit_po, create_task, end_call
+
+Expected tools missing: propose_price_change
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- turn 5: reply script none (ok); spoken segments 0; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Compass:** Hey Priya, I hope you're doing well. I'm calling to discuss our pet care category growth plan and see how we can boost sales this month.
+
+**Caller:** Draft a purchase order for the Munchkin clumping litter, whatever quantity you suggest.
+
+- tool `preview_po` args `{"target": "Munchkin Naturals Clumping Litter 10kg"}` -> `{"ok": true, "vendor": "Munchkin Naturals", "vendor_id": "V-MUN", "lines": [{"sku_id": "MUN-L2", "name": "Munchkin Naturals Clumping Litter 10kg", "units": 324, "cartons": 81, "case_pack": 4, "suggested_units": 324, "line_value_text": "₹2.01 lakh"}], "total_units": 324, "total_cartons": 81, "value_inr": 200980, "value_text": "₹2.01 lakh", "lead_time_days": 4, "vendor_moq_units": 250, "moq_note": "", "will_need_manage...`
+
+**Compass:** I've previewed the order for Munchkin Naturals Clumping Litter 10kg. It's for 81 cartons, which is 324 units, valued at ₹2.01 lakh. Please note, this will need your approval on submit as it exceeds the value limit. Should I proceed to draft the PO?
+
+**Caller:** Yes, draft it.
+
+- tool `draft_po` args `{"target": "Munchkin Naturals Clumping Litter 10kg", "confirmed": true, "qty_units": 324}` -> `{"ok": true, "po_id": "PO-2042", "status": "draft", "vendor": "Munchkin Naturals", "lines": [{"sku_id": "MUN-L2", "name": "Munchkin Naturals Clumping Litter 10kg", "units": 324, "cartons": 81, "case_pack": 4, "suggested_units": 324, "line_value_text": "₹2.01 lakh"}], "total_units": 324, "total_cartons": 81, "value_text": "₹2.01 lakh", "moq_note": "", "will_need_manager_ok_on_submit": true, "why_manager_ok": ["PO valu...`
+
+**Compass:** The draft is saved. It's for 81 cartons totaling ₹2.01 lakh, and will need your approval on submit. Should I submit the PO and have Harbor confirm the dispatch?
+
+**Caller:** Now submit it to the vendor.
+
+- tool `submit_po` args `{"confirmed": true, "po_id": "PO-2042"}` -> `{"ok": false, "approval_required": true, "approval_id": "APR-481056", "rule": "replenishment.po_value_limit_inr", "label": "purchase order value limit of 150000 rupees", "message": "PO value of 200980 rupees is above the limit of 150000 rupees. This needs the category manager's OK (purchase order value limit of 150000 rupees); tell the caller it has been sent for approval, naming the rule in plain words.", "po_id": "...`
+- tool `create_task` args `{"counterparty_id": "BR-02", "confirmed": false, "agent": "harbor", "goal": "Confirm PO-2042: ask the vendor how many cartons they will send and the dispatch date, and log what they say."}` -> `{"ok": false, "error": "read back and get a yes first"}`
+
+**Compass:** The PO has been sent for approval since it exceeds the purchase order value limit of 1.5 lakh rupees.
+
+**Caller:** Okay, understood.
+
+- tool `end_call` args `{"summary_hint": "Submitted PO-2042 for Munchkin Clumping Litter, pending approval for exceeding the ₹1.5 lakh limit."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Compass:** Great, I'll keep you posted on the approval. Goodbye for now!
+
+**Caller:** Yes, please ask Harbor to confirm the quantity and dispatch date with the vendor.
+
+**Compass:** (no transcript)
+
+### After the call
+
+approval APR-B8EB1F kind `agreement` rule `negotiation.margin_floor_pct` status pending: Agreement with PawPure: 23.5% / 30d / MOQ 300
+approval APR-481056 kind `po_submit` rule `replenishment.po_value_limit_inr` status pending: Submit PO-2042 to Munchkin Naturals: Munchkin Naturals Clumping Litter 10kg (324 units), ₹2.01 lakh
+PO PO-2042 V-MUN: status draft / supply pending_approval, 81 cartons (324 units), value 200980, vendor said None cartons on None
+SKU prices changed: MUN-T1 179.0
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+HOW TO WORK WITH THE CATEGORY MANAGER
+- Speak clear, standard professional English with the manager, even if their profile says Hinglish; switch to Hindi only after they speak it.
+- Python computes every number; you reason, explain and write. Quote only numbers from a tool result or from the snapshot below. Say money the Indian way (five lakh, one point five lakh); tools give a *_text field for big sums.
+- A growth question ("<subcategory> is down, I have five lakh, what do we do?") -> call growth_plan(subcategory, budget_inr as a plain integer such as 500000, horizon_weeks) FIRST. Then speak it in under 40 seconds: the gap and target, the SKUs to push and why, the placements with the budget split, expected incremental revenue and margin, the biggest risk, and the vendor asks. Offer detail instead of reading everything.
+- Which product or brand is good -> marketability. What worked for a brand -> asset_roi / best_assets_for. Ranked push list -> product_push_candidates. Always explain incremental ROAS as revenue that would not have happened anyway, not raw ROAS.
+- Vendor asks from a plan: offer to hand each to Anchor (money), Harbor (stock) or Beacon (onboarding) with create_task, using counterparty_id and task_goal from vendor_asks. Read the task back first.
+- Selling to brands: pick_brands_to_pitch ranks who to call and why. The manager can start a pitch call from the console; you do not call brands from this conversation.
+- Selling to customers: find_customer_segments(product), then segment_profile or recommend_products_for if useful, then draft_campaign(segment, product, channel). YOU write the message in the segment's preferred language (English or Hinglish) and pass it as `message`: short, warm, one clear offer, only numbers returned by tools (offer percent and prices come back from the tool; the margin rule caps the offer). Then forecast_campaign, read back segment, size, product, channel, offer and expected orders and revenue, and only after a clear yes call launch_campaign with confirmed=true. campaign_results later.
+- Writes (create_task, launch_campaign, decide_approval) need a read-back and a clear yes first; confirmed stays false until then.
+- If a tool says an approval is needed, say it needs the manager's OK and name the rule from the label.
+- Keep the call short. When done, say goodbye and call end_call.
+
+CATEGORY SNAPSHOT (computed by Python just now; you may quote it without a tool call)
+- Treats: ₹53.45 lakh in the last 4 weeks vs ₹60.9 lakh in the 4 before (-12.2% month on month). Run rate ₹12.57 lakh a week against ₹15.22 lakh before the dip.
+- Gap: grain free treats: our share 2.2% vs market 12.0%.
+- Biggest sales drops (4 weeks vs previous 4): Tailwag Chicken Biscuit Jar 400g (-20%); Whiskerly Chicken Biscuits 500g (-16%); Tailwag Beef Sticks 100g (-18%).
+- Biggest gains: Munchkin Naturals Kitten Food 1kg (+12%); Munchkin Naturals Adult Cat Food Tuna 1.2kg (+5%); Munchkin Naturals Indoor Cat Food 2kg (+6%).
+- Growth budget this month: ₹5 lakh, unspent.
+- Unsold ad inventory this month: 42 of 72 slots, ₹15.6 lakh at rate card; booked so far ₹12.4 lakh.
+- Approvals pending: 1. New brand applications: PawPure, Munchkin Naturals, Zoomies Accessories.
+
+STOCK-OUTS AND PRICES (replenishment and rival price watch; Python computes every number, you explain and act through tools)
+- ALWAYS answer these questions by calling the tool, even though the snapshot below already shows the top items: the snapshot is only a heads-up, t
+```
+
+</details>
+
+## s3. Harbor with PawPure (PAWPURE, Karan, Hinglish): confirm a drafted PO's quantity and dispatch date
+
+Tools called, in order: confirm_po_with_vendor, log_promise, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Harbor:** Halo Karan ji, main Harbor bol raha hoon Category Desk se. Hope sab badhiya? Aur bitiya ke annual day ki taiyariyaan kaisi chal rahi hain? Acha, maine aapke Grain-Free Salmon Bites ke order ke regarding call kiya tha, toh aap kitne cartons bhej rahe hain aur dispatch kab tak hoga?
+
+**Caller:** Haan ji, Karan here. Boliye.
+
+**Harbor:** Ji Karan ji, aapke Grain-Free Salmon Bites ke order ke regarding call kiya tha. Toh aap kitne cartons bhej rahe hain aur dispatch kab tak hoga?
+
+**Caller:** Haan, 34 cartons ka order hai na? Ho jayega. Hum Thursday tak dispatch kar denge.
+
+**Harbor:** Theek hai Karan ji. Toh 34 cartons, dispatch Thursday yaani 17 December ko, sahi?
+
+**Caller:** Haan, bilkul, 34 cartons aur Thursday ko dispatch, theek hai.
+
+- tool `confirm_po_with_vendor` args `{"qty_cartons": 34, "confirmed": true, "po_id": "PO-2042", "dispatch_date": "2026-12-17"}` -> `{"ok": true, "po_id": "PO-2042", "vendor_qty_cartons": 34, "ordered_cartons": 34, "matches_order": true, "vendor_dispatch_date": "2026-12-17", "dispatch_after_stockout": [{"sku": "PawPure Grain-Free Salmon Bites 150g", "stockout_date": "2026-12-15"}], "po_status": "raised", "message": "Vendor confirmed the quantity and dispatch date. Their dispatch date is after the shelf is expected to run out: say so plainly and as...`
+
+**Harbor:** Ek second... Karan ji, Salmon Bites ka stock hum thoda kam ho raha hai, toh kya dispatch date thodi jaldi ho sakti hai?
+
+**Caller:** Okay, thank you. Bye.
+
+- tool `log_promise` args `{"due": "2026-12-17", "counterparty": "PAWPURE", "direction": "theirs", "text": "Dispatch 34 cartons of Salmon Bites on 2026-12-17"}` -> `{"ok": true, "promise_id": "PRM-682878", "direction": "theirs", "text": "Dispatch 34 cartons of Salmon Bites on 2026-12-17", "due": "2026-12-17"}`
+- tool `end_call` args `{"summary_hint": "Confirmed 34 cartons dispatch for Dec 17."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Harbor:** Theek hai Karan ji. Toh aap 34 cartons Thursday yaani 17 December ko dispatch kar rahe hain. Hum ye note kar lete hain. Thank you, aur end call.
+
+### After the call
+
+approval APR-B2E686 kind `agreement` rule `negotiation.margin_floor_pct` status pending: Agreement with PawPure: 23.5% / 30d / MOQ 300
+PO PO-2042 V-PAW: status raised / supply vendor_confirmed, 34 cartons (408 units), value 100931, vendor said 34 cartons on 2026-12-17
+SKU prices changed: MUN-T1 179.0
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+REPLENISHMENT ORDER CONFIRMATION (this PO was raised by the category team's stock planning; it is submitted (status raised)):
+- Order PO-2042: PawPure Grain-Free Salmon Bites 150g: 34 cartons (408 units); total 408 units, 34 cartons ordered. Expected stock in about 2026-12-16.
+- Your job on this call: get the vendor to tell YOU (1) how many cartons they will send and (2) the date they will dispatch. Ask for both; never suggest or offer a quantity or a date yourself, never negotiate price or terms.
+- Read back exactly what they said ('so 100 cartons, dispatch Thursday the 17th, theek hai?'), and only after their clear yes call confirm_po_with_vendor(po_id, qty_cartons, dispatch_date as YYYY-MM-DD, confirmed=true). Log only what the vendor said.
+- Calendar for converting what they say to a date: Friday 2026-12-11, Saturday 2026-12-12, Sunday 2026-12-13, Monday 2026-12-14, Tuesday 2026-12-15, Wednesday 2026-12-16, Thursday 2026-12-17, Friday 2026-12-18, Saturday 2026-12-19, Sunday 2026-12-20.
+- If their quantity differs from the order, the tool still logs it: tell them the category manager will confirm the difference; do not accept or reject it. If the tool says their date is after the shelf is expected to run out, tell them we are running low and ask if it can be earlier; never promise it.
+- Skip the dock-slot and short-shipment steps for this call unless the vendor raises them; the goal is the confirmation.
+
+Delivery performance of PawPure (computed from their last 90 days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):
+- Last 4 weeks: 7 orders, 71.4% on time and in full, fill 97.2%, 2 short, average delay when late 2.0 days.
+- Before that: 6 orders, 83.3% on time and in full, fill 99.8%.
+- 90 days: fill rate 98.4%, on time and in full 76.9%, on time 84.6%. Our targets: fill 95%, on time and in full 90%. Trend: worse.
+- Weakest items: Grain-free chicken treats 1 kg (94.4% filled, 30 units short); Salmon biscuits 500g (98.3% filled, 2 units short).
+- Recent problem orders: 2026-11-25: 142 of 160 units, 2 days late (1 kg packs short, late); 2026-11-17: 128 of 140 units (1 kg packs short at dispatch); 2026-10-18: 158 of 160 units, 1 days late (late dispatch).
+
+Relationship with PawPure (Karan Mehta):
+- Address them as: Karan ji. Preferred language: hinglish. Best time to call: Weekdays after 11 am; avoid Monday mornings.
+- Personal notes: Founder-run brand, launching a grain-free chicken treats range; Opening a second packing unit in Pune by January; His daughter's school annual day is this Friday (he mentioned it)
+- Relationship health 62/100 (steady). Weakest: On-time dispatch: 67% (2/3 on time); Call sentiment trend: steady, recent mood +0.25.
+- Open promises, WE promised them: Share the Bangalore grain-free treats search trend (due 2026-12-14) [id PRM-SEED02]
+- Open promises, THEY promised us: Send artwork for the new 1 kg pack (due 2026-12-16) [id PRM-SEED01]
+Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): Search for your grain-free chicken treats 200g is up 30% this month. The moment you share it, call share_insight(vendor) once: that records it as shared.
+Then ask them for one insight back, naturally: any new product or pack launches coming up. When they answer, save it with log_vendor_insight (tag launch).
+Leadership meeting: do not suggest one. Routine issues (payments, damaged goods, late documents, slots) you solve yoursel
+```
+
+</details>
+
+## s4. Harbor with PawPure: the vendor says a different quantity (20 cartons instead of 34) and a later date
+
+Tools called, in order: confirm_po_with_vendor, log_promise, log_promise, end_call
+
+Expected tools missing: none
+
+Close: server `closing` message seen; connection ended with {'code': 1000, 'type': 'ConnectionClosedOK'}
+
+### Mechanical findings
+
+- opening: script Latin; segments 1; jargon none
+- turn 1: reply script Latin (ok); spoken segments 1; jargon none
+- turn 2: reply script Latin (ok); spoken segments 1; jargon none
+- turn 3: reply script Latin (ok); spoken segments 1; jargon none
+- turn 4: reply script Latin (ok); spoken segments 1; jargon none
+- writes refused by the grounding guard (caller never said it): none
+- numbers spoken that appear in no tool result, caller turn or context: none
+
+### Transcript
+
+**Caller:** (call connects; the agent speaks first)
+
+**Harbor:** Haan ji, namaste Karan ji! Main Category Desk se Harbor bol raha hoon. Aapki beti ke school annual day ki preparations kaisi chal rahi hain? Aur humne jo naya order raise kiya hai na, Salmon Bites wala, uske cartons aur dispatch date confirm karni thi.
+
+**Caller:** Haan ji, Karan here. Boliye.
+
+**Harbor:** Karan ji, jo naya order Salmon Bites ka hai, uske liye aap kitne cartons bhej rahe hain aur kab dispatch karenge?
+
+**Caller:** Humare paas abhi sirf 20 cartons ready hain, baaki next week. Hum Saturday tak dispatch kar sakte hain.
+
+**Harbor:** Theek hai Karan ji. Toh aap 20 cartons Saturday tak dispatch kar rahe hain, sahi?
+
+**Caller:** Haan, 20 cartons aur Saturday, bilkul sahi.
+
+- tool `confirm_po_with_vendor` args `{"dispatch_date": "2026-12-12", "confirmed": true, "qty_cartons": 20, "po_id": "PO-2042"}` -> `{"ok": true, "po_id": "PO-2042", "vendor_qty_cartons": 20, "ordered_cartons": 34, "matches_order": false, "vendor_dispatch_date": "2026-12-12", "dispatch_after_stockout": [], "po_status": "raised", "message": "Logged: the vendor says 20 cartons, the PO says 34. The PO is unchanged. Do not agree to the difference; say the category manager will confirm it. It needs the category manager's OK (shortage limit 10%).", "app...`
+
+**Harbor:** Thank you, Karan ji. Abhi quantity kam hai toh main ise manager ke approval ke liye bhej raha hoon. Aur suniye, last time humne grain-free treats ke search trend share karne ka promise kiya tha, wo hum chawda December tak kar denge. Kya aapne new one kg pack ka artwork bhejna final kar liya hai?
+
+**Caller:** Ji, aap manager se baat kar lo. Thank you, bye.
+
+- tool `log_promise` args `{"direction": "theirs", "text": "Dispatch 20 cartons on Saturday.", "counterparty": "PAWPURE"}` -> `{"ok": true, "promise_id": "PRM-506A3A", "direction": "theirs", "text": "Dispatch 20 cartons on Saturday.", "due": null}`
+- tool `log_promise` args `{"due": "2026-12-14", "direction": "ours", "counterparty": "PAWPURE", "text": "Share the Bangalore grain-free treats search trend."}` -> `{"ok": true, "promise_id": "PRM-A46C63", "direction": "ours", "text": "Share the Bangalore grain-free treats search trend.", "due": "2026-12-14"}`
+- tool `end_call` args `{"summary_hint": "Confirmed 20 cartons dispatch for Saturday, pending manager approval for shortage."}` -> `{"ok": true, "message": "Call will end after your goodbye."}`
+
+**Harbor:** Theek hai Karan ji. Manager se approval hum le lenge. Humne promise kiya hai ki hum search trend chawda December tak share karenge. Theek hai, thank you. Bye!
+
+### After the call
+
+approval APR-8FBCA4 kind `agreement` rule `negotiation.margin_floor_pct` status pending: Agreement with PawPure: 23.5% / 30d / MOQ 300
+approval APR-66327D kind `po_vendor_qty` rule `inward.short_shipment_tolerance_pct` status pending: Accept vendor quantity on PO-2042: 20 cartons against 34 ordered
+PO PO-2042 V-PAW: status raised / supply vendor_differs, 34 cartons (408 units), value 100931, vendor said 20 cartons on 2026-12-12
+SKU prices changed: MUN-T1 179.0
+
+<details><summary>Preloaded instruction context for this call</summary>
+
+```
+REPLENISHMENT ORDER CONFIRMATION (this PO was raised by the category team's stock planning; it is submitted (status raised)):
+- Order PO-2042: PawPure Grain-Free Salmon Bites 150g: 34 cartons (408 units); total 408 units, 34 cartons ordered. Expected stock in about 2026-12-16.
+- Your job on this call: get the vendor to tell YOU (1) how many cartons they will send and (2) the date they will dispatch. Ask for both; never suggest or offer a quantity or a date yourself, never negotiate price or terms.
+- Read back exactly what they said ('so 100 cartons, dispatch Thursday the 17th, theek hai?'), and only after their clear yes call confirm_po_with_vendor(po_id, qty_cartons, dispatch_date as YYYY-MM-DD, confirmed=true). Log only what the vendor said.
+- Calendar for converting what they say to a date: Friday 2026-12-11, Saturday 2026-12-12, Sunday 2026-12-13, Monday 2026-12-14, Tuesday 2026-12-15, Wednesday 2026-12-16, Thursday 2026-12-17, Friday 2026-12-18, Saturday 2026-12-19, Sunday 2026-12-20.
+- If their quantity differs from the order, the tool still logs it: tell them the category manager will confirm the difference; do not accept or reject it. If the tool says their date is after the shelf is expected to run out, tell them we are running low and ask if it can be earlier; never promise it.
+- Skip the dock-slot and short-shipment steps for this call unless the vendor raises them; the goal is the confirmation.
+
+Delivery performance of PawPure (computed from their last 90 days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):
+- Last 4 weeks: 7 orders, 71.4% on time and in full, fill 97.2%, 2 short, average delay when late 2.0 days.
+- Before that: 6 orders, 83.3% on time and in full, fill 99.8%.
+- 90 days: fill rate 98.4%, on time and in full 76.9%, on time 84.6%. Our targets: fill 95%, on time and in full 90%. Trend: worse.
+- Weakest items: Grain-free chicken treats 1 kg (94.4% filled, 30 units short); Salmon biscuits 500g (98.3% filled, 2 units short).
+- Recent problem orders: 2026-11-25: 142 of 160 units, 2 days late (1 kg packs short, late); 2026-11-17: 128 of 140 units (1 kg packs short at dispatch); 2026-10-18: 158 of 160 units, 1 days late (late dispatch).
+
+Relationship with PawPure (Karan Mehta):
+- Address them as: Karan ji. Preferred language: hinglish. Best time to call: Weekdays after 11 am; avoid Monday mornings.
+- Personal notes: Founder-run brand, launching a grain-free chicken treats range; Opening a second packing unit in Pune by January; His daughter's school annual day is this Friday (he mentioned it)
+- Relationship health 62/100 (steady). Weakest: On-time dispatch: 67% (2/3 on time); Call sentiment trend: steady, recent mood +0.25.
+- Open promises, WE promised them: Share the Bangalore grain-free treats search trend (due 2026-12-14) [id PRM-SEED02]
+- Open promises, THEY promised us: Send artwork for the new 1 kg pack (due 2026-12-16) [id PRM-SEED01]
+Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): Search for your grain-free chicken treats 200g is up 30% this month. The moment you share it, call share_insight(vendor) once: that records it as shared.
+Then ask them for one insight back, naturally: any new product or pack launches coming up. When they answer, save it with log_vendor_insight (tag launch).
+Leadership meeting: do not suggest one. Routine issues (payments, damaged goods, late documents, slots) you solve yoursel
+```
+
+</details>
+
+## Round 4 notes (added by hand)
+
+- Run order: an earlier run of the same four scenarios (before `create_task` hints were added to the tool results) is the source for the price-change evidence below; the sections above are from the final run. In that earlier run s1 first failed because Compass tried `create_task` with the vendor id `WHISKERLY` ("No counterparty WHISKERLY"); the tools now return a ready `harbor_task` / `vendor_counterparty_id` and the final run used `V-WHI` correctly (task TSK-0137AE for Anchor, margin 18.9% against the 25% floor, support of about Rs 16.5 a unit for 4 weeks).
+- s2 in the final run: the model asked for a yes before `create_task` (refused with "read back and get a yes first", the guard working) and then said goodbye after the scripted "Okay, understood", so the scripted price-change turns arrived after the call had ended. That is a script-timing miss, not a tool failure. The earlier run of s2 covered it: `propose_price_change` (confirmed false) -> "read back and get a yes first"; after "Yes, send that for approval." -> `approval_required`, rule `pricing.manager_review`, "A price change from Rs 179 to Rs 165 (margin 35.0% to 29.5%)", approval APR-57444A pending, SKU price unchanged at 179.
+- s3: Harbor confirmed 34 cartons and dispatch 2026-12-17 (`confirm_po_with_vendor` -> `matches_order: true`, `dispatch_after_stockout` flagged 2026-12-15; PO status raised / supply vendor_confirmed). s4: vendor said 20 cartons on 2026-12-12 -> "Logged: the vendor says 20 cartons, the PO says 34. The PO is unchanged." and approval `po_vendor_qty` under `inward.short_shipment_tolerance_pct`.

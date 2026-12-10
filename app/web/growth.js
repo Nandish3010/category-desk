@@ -25,6 +25,7 @@
     panel('gRoi', 'Asset ROI per brand', 'incremental ROAS, last six months'),
     panel('gAds', 'Ad sales to brands', 'inventory, pitch pipeline, booked revenue'),
     panel('gCamp', 'Customer campaigns', 'segments, message previews, forecast vs actual'),
+    panel('gSupply', 'Stock-outs and price gaps', 'replenishment forecast and competitor watch; Python computes, Compass explains'),
   );
   const body = (id) => clear($(id + 'Body'));
 
@@ -143,9 +144,32 @@
       }) : h('div', { class: 'gnote' }, 'No campaigns drafted yet. Ask Compass to find customers for a product.')));
   }
 
+  /* ---------- stock-outs and price gaps (compact) ---------- */
+  const sevCls = { critical: 'maroon', high: 'amber', watch: '' };
+  const actLabel = { match: 'match', hold: 'hold', promo: 'promo', raise: 'raise', ask_vendor_funding: 'ask vendor to fund' };
+  function renderSupply(s) {
+    const b = body('gSupply');
+    if (!s || !s.loaded) { b.append(h('div', { class: 'empty' }, (s && s.message) || 'No replenishment data.')); return; }
+    b.append(h('div', { class: 'gcard' }, h('h3', {}, 'Stock-out risks (ranked)'),
+      s.risks.length ? h('table', { class: 'gt' }, h('tr', {}, ['SKU', 'Risk', 'On hand + on order', 'Runs out', 'Suggested order'].map((x) => h('th', {}, x))),
+        s.risks.map((r) => h('tr', { title: r.why }, h('td', {}, h('b', {}, r.name), h('div', { class: 'gnote' }, `${r.vendor} · ${r.avg_daily_units}/day · lead ${r.lead_time_days}d`)),
+          h('td', {}, tag(r.severity, sevCls[r.severity])), h('td', {}, `${r.on_hand_units} + ${r.inbound_units}`),
+          h('td', {}, r.stockout_date ? `${r.stockout_date} (~${Math.round(r.stockout_in_days)}d)` : '-'),
+          h('td', {}, r.draft_po ? `draft ${r.draft_po}` : `${r.suggested_cartons} cartons · ${inr(r.suggested_order_value_inr)}`)))) : h('div', { class: 'gnote' }, 'Nothing at its reorder point.')));
+    b.append(h('div', { class: 'gcard' }, h('h3', {}, `Price gaps (more than ${s.threshold_pct}% from the lowest competitor; margin floor ${s.margin_floor_pct}%)`),
+      s.gaps.length ? h('table', { class: 'gt' }, h('tr', {}, ['SKU', 'Our price', 'Lowest competitor', 'Gap', 'Action', 'Why'].map((x) => h('th', {}, x))),
+        s.gaps.map((g) => h('tr', {}, h('td', {}, h('b', {}, g.name), h('div', { class: 'gnote' }, `${g.vendor} · margin ${g.our_margin_pct}%`)),
+          h('td', {}, '₹' + g.our_price_inr), h('td', {}, `${g.lowest_competitor.name} ₹${g.lowest_competitor.price_inr}`),
+          h('td', {}, tag(pct(g.gap_pct), g.urgent ? 'maroon' : g.gap_pct > 0 ? 'amber' : 'green')),
+          h('td', {}, actLabel[g.action] || g.action, g.suggested_price_inr !== g.our_price_inr ? ` → ₹${g.suggested_price_inr}` : ''),
+          h('td', { class: 'gnote' }, (g.reasoning || []).slice(-1)[0])))) : h('div', { class: 'gnote' }, 'No gap above the threshold.'),
+      h('div', { class: 'gnote' }, s.note)));
+  }
+
   /* ---------- load / refresh ---------- */
   async function get(path) { const r = await fetch(path); if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }
   async function refresh() {
+    try { const s = await get('/api/supply'); body('gSupply'); renderSupply(s); } catch (e) { /* the panel is optional */ }
     try {
       [G.plan, G.roi, G.ads, G.camp] = await Promise.all([get('/api/growth/plan'), get('/api/growth/roi'), get('/api/growth/adsales'), get('/api/growth/campaigns')]);
       if (G.plan && G.plan.growth_data_loaded === false) {

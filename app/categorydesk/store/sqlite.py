@@ -11,6 +11,7 @@ from typing import Any
 
 from .base import COLUMNS, JSON_COLS, Ops, Store, Txn, key_values, pk_fields
 from .growth_schema import TYPES_G
+from .supply_schema import TYPES_S
 
 _TYPES = {
     "sales_inr": "INTEGER", "qty_ordered": "INTEGER", "qty_dispatched": "INTEGER", "qty_received": "INTEGER",
@@ -19,6 +20,7 @@ _TYPES = {
     "market_share_pct": "REAL", "call_seconds": "REAL",
 }  # fmt: skip
 _TYPES.update(TYPES_G)
+_TYPES.update(TYPES_S)
 
 
 def _schema() -> str:

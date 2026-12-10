@@ -7,6 +7,8 @@ negotiation:
 inward:
   short_shipment_tolerance_pct: 10
   slot_minutes: 30
+  in_full_pct: 95                # a delivery counts as in full at or above this fill %
+  otif_target_pct: 90            # OTIF (on time and in full) target for the Harbor scorecard
 onboarding:
   mandatory_docs:                # category-specific lists live in the category pack (categorydesk/packs/)
     default: [gst_certificate, trademark_or_noc]
@@ -21,3 +23,21 @@ win_win:
     - {name: homepage_slot, give: "a homepage banner slot for one week", worth_margin_pts: 1.0}
     - {name: launch_support, give: "launch support: sponsored search plus a WhatsApp push for the first two weeks", worth_margin_pts: 1.0}
     - {name: bigger_po, give: "a bigger first PO (up to 20 percent more cartons)", worth_margin_pts: 0.5}
+performance:                     # vendor scorecard targets (Harbor and Compass quote them in plain words)
+  fill_rate_target_pct: 95       # units received / units ordered
+  otif_target_pct: 90            # POs received in full (at in_full_pct) on or before the promised date
+  on_time_target_pct: 90
+  window_days: 90
+  recent_days: 28                # "last four weeks" for the trend
+replenishment:                   # Round 4: stock-out risk, reorder and PO approval (maths in categorydesk/replenishment.py)
+  safety_days: 3                 # safety stock = this many days of forecast demand
+  default_cycle_days: 14         # order up to cover the lead time plus this many days (a vendor row can override)
+  po_value_limit_inr: 150000     # a PO above this value goes to the category manager
+  forecast_tolerance_pct: 25     # a PO line more than this far from the suggested quantity is off-forecast and goes to the manager
+  horizon_days: 60               # how far ahead the stock-out simulation looks
+pricing:                         # Round 4: competitor price gaps (maths in categorydesk/pricing.py); the margin floor is negotiation.margin_floor_pct
+  gap_alert_pct: 5               # costlier or cheaper than the lowest competitor by more than this is a gap
+  urgent_gap_pct: 10             # a costlier gap this big is urgent (Decide now)
+  promo_gap_pct: 8               # costlier by at least this much and matching costs margin: run a short promo instead of holding
+  funding_weeks: 4               # how long a vendor-funded price match is asked for
+  promo_days: 7                  # length of a suggested promo

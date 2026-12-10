@@ -29,6 +29,9 @@ LABELS = {
     "onboarding.mandatory_docs": "mandatory documents rule",
     "onboarding.manager_approval": "the category manager's approval",
     "relationship.no_competitor_data": "no competitor data rule",
+    "replenishment.po_value_limit_inr": "purchase order value limit of {limit} rupees",
+    "replenishment.forecast_tolerance_pct": "forecast order tolerance {limit}%",
+    "pricing.manager_review": "price changes need the category manager's OK",
 }
 
 

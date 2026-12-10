@@ -204,13 +204,12 @@ def test_agent_values_come_from_rows():
     assert agent(o, "beacon")["value"]["display"] == "0 of 3"
     S().update("brand_applications", "APP-MUN", {"status": "approved"})
     assert agent(get(), "beacon")["value"]["display"] == "1 of 3"
-    cutoff = (clock.now().date() - timedelta(days=90)).isoformat()
-    rows = [
-        r
-        for r in S().find("rel_events", {"kind": "delivery"})
-        if "on_time" in r["data"] and r["ts"][:10] >= cutoff
-    ]
-    pct = round(100 * sum(1 for r in rows if r["data"]["on_time"]) / len(rows))
+    from categorydesk import (
+        performance,  # the headline is the PO-weighted OTIF of the vendor scorecards (same numbers the agents quote)
+    )
+
+    scs = [performance.vendor_scorecard(v["id"])["overall"] for v in S().find("vendors")]
+    pct = round(sum(o_["otif_pct"] * o_["pos"] for o_ in scs) / sum(o_["pos"] for o_ in scs))
     assert agent(o, "harbor")["value"]["display"] == f"{pct}%"
     S().delete("terms", "V-WHI")
     S().delete("terms", "V-MUN")
@@ -264,3 +263,115 @@ def test_seed_can_be_switched_off(monkeypatch):
     assert S().find("calls") == [] and S().find("events") == [] and S().find("approvals") == []
     o = get()  # an empty store still renders
     assert all(a["success_rate"] is None for a in o["agents"]) and "errors" not in o
+
+
+# ---------------- Harbor: OTIF, fill, orders ----------------
+
+
+def _set_deliveries(rows):
+    """Replace every delivery row with controlled ones: (counterparty_id, days_ago, data)."""
+    st = S()
+    for r in st.find("po_history"):  # these tests exercise the delivery-event fallback; the scorecard path has its own test below
+        st.delete("po_history", r["id"])
+    for r in st.find("rel_events", {"kind": "delivery"}):
+        st.delete("rel_events", r["id"])
+    for i, (cp, ago, data) in enumerate(rows):
+        ts = (clock.now() - timedelta(days=ago)).isoformat()
+        st.put("rel_events", {"id": f"REL-T{i:02d}", "counterparty_id": cp, "ts": ts, "kind": "delivery", "data": data})
+
+
+def test_harbor_otif_math_and_vendor_ordering():
+    _set_deliveries([
+        ("V-WHI", 5, {"qty": 10, "on_time": True, "fill_pct": 100, "grn_delay_days": 0}),   # OTIF
+        ("V-WHI", 9, {"qty": 10, "on_time": True, "fill_pct": 95, "grn_delay_days": 1}),    # OTIF (at the 95% in-full line)
+        ("V-WHI", 12, {"qty": 10, "on_time": False, "fill_pct": 100}),                      # late
+        ("V-WHI", 15, {"qty": 10, "on_time": True, "fill_pct": 90}),                        # short
+        ("BR-02", 6, {"qty": 10, "on_time": True, "fill_pct": 80, "grn_delay_days": 2}),    # short
+        ("BR-02", 8, {"qty": 10, "on_time": False, "fill_pct": 100}),                       # late
+        ("BR-02", 400, {"qty": 10, "on_time": True, "fill_pct": 100}),                      # outside the 90-day window
+        ("DRV-07", 4, {"qty": 10, "on_time": True, "fill_pct": 100}),                       # driver: not a vendor row
+        ("PAWPURE", 3, {"qty": 10, "on_time": True}),                                       # no fill_pct: not in OTIF
+    ])
+    h = agent(get(), "harbor")
+    inw = h["inward"]
+    assert inw["deliveries"] == 7 and inw["target_otif_pct"] == 90  # vendor rows only: the driver row is left out
+    assert inw["otif_pct"] == pytest.approx(100 * 2 / 6, abs=0.1)  # WHI x2, over the 6 vendor rows with both fields
+    assert inw["on_time_pct"] == pytest.approx(100 * 5 / 7, abs=0.1)
+    assert inw["fill_pct"] == pytest.approx((100 + 95 + 100 + 90 + 80 + 100) / 6, abs=0.1)
+    assert inw["grn_delay_days"] == pytest.approx(1.0)
+    names = [v["vendor_id"] for v in inw["vendors"]]
+    assert names[:2] == ["V-MUN", "V-WHI"]  # worst OTIF first
+    mun, whi = inw["vendors"][0], inw["vendors"][1]
+    assert mun["otif_pct"] == 0 and mun["deliveries"] == 2 and mun["fill_pct"] == 90 and mun["on_time_pct"] == 50
+    assert whi["otif_pct"] == 50 and whi["deliveries"] == 4 and whi["below_target"]
+    assert {v["vendor_id"] for v in inw["vendors"]} == {"V-MUN", "V-WHI", "V-PAW"}  # no driver or warehouse rows
+    paw = next(v for v in inw["vendors"] if v["vendor_id"] == "V-PAW")
+    assert paw["otif_pct"] is None and paw["on_time_pct"] == 100 and paw["below_target"] is False
+    assert inw["vendors"][-1]["vendor_id"] == "V-PAW"  # a vendor without OTIF data sorts last
+    v = h["value"]
+    assert v["label"] == "OTIF (on time, in full)" and v["display"] == "33%" and v["progress"] == 0.33
+    assert "target 90%" in v["sub"] and "7 deliveries" in v["sub"]
+    assert h["status"] == "watch" and h["focus"].startswith("Munchkin Naturals OTIF 0% (target 90%)")
+    assert "fill 90%" in h["focus"] and "on time 50%" in h["focus"]
+    assert all("inward" not in agent(get(), a) for a in ("anchor", "beacon", "compass"))
+    assert {"harbor_otif", "harbor_fill", "harbor_orders"} <= set(get()["sources"])
+
+
+def test_harbor_otif_at_target_is_ok_and_focus_gets_otif_why():
+    _set_deliveries([("V-WHI", 5 + i, {"qty": 10, "on_time": True, "fill_pct": 99}) for i in range(5)])
+    h = agent(get(), "harbor")
+    assert h["inward"]["otif_pct"] == 100 and h["value"]["display"] == "100%"
+    assert h["inward"]["vendors"][0]["below_target"] is False
+    assert not (h["focus"] or "").startswith("Munchkin")
+    _set_deliveries([("BR-02", 5, {"qty": 10, "on_time": False, "fill_pct": 100})])
+    o = get()
+    mun = [f for f in o["focus"] if "Munchkin" in f["title"] and f["kind"] in ("relationship", "po")]  # stock and price items name Munchkin SKUs too
+    assert mun and all("OTIF 0% vs 90% target" in f["why"] for f in mun)
+    assert len({f["title"] for f in o["focus"]}) == len(o["focus"])  # no duplicate items
+
+
+def test_harbor_orders_match_purchase_orders():
+    pos = S().find("purchase_orders")
+    o = agent(get(), "harbor")["inward"]["orders"]
+    open_ = [p for p in pos if p["status"] not in ("received", "grn_done")]
+    now = clock.now()
+    assert o["open"] == len(open_) and o["received"] == len(pos) - len(open_)
+    assert o["in_transit"] == sum(1 for p in pos if p["status"] == "dispatched")
+    assert o["no_driver"] == sum(1 for p in open_ if p["status"] in ("raised", "dispatched") and not p["driver_id"])
+    assert o["units_ordered"] == sum(p["qty_ordered"] for p in pos)
+    assert o["units_received"] == sum(p["qty_received"] for p in pos)
+    assert o["order_fill_pct"] == pytest.approx(100 * sum(p["qty_dispatched"] for p in open_) / sum(p["qty_ordered"] for p in open_), abs=0.1)
+    # a PO landing in 3 hours is due within 24 h; one landing in 3 days is not
+    S().update("purchase_orders", "PO-2041", {"eta": (now + timedelta(hours=3)).isoformat()})
+    S().update("purchase_orders", "PO-2038", {"eta": (now + timedelta(days=3)).isoformat()})
+    S().update("purchase_orders", "PO-2039", {"eta": (now + timedelta(days=3)).isoformat()})
+    S().update("purchase_orders", "PO-2040", {"eta": (now + timedelta(days=3)).isoformat(), "status": "grn_done", "qty_received": 80})
+    o = agent(get(), "harbor")["inward"]["orders"]
+    assert o["due_24h"] == 1 and o["open"] == 3 and o["received"] == 1 and o["units_received"] == 80
+    assert o["no_driver"] == 2  # PO-2038 and PO-2039 have no driver
+
+
+def test_harbor_null_without_deliveries_or_orders():
+    _set_deliveries([])
+    for p in S().find("purchase_orders"):
+        S().delete("purchase_orders", p["id"])
+    o = get()
+    h = agent(o, "harbor")
+    assert h["value"]["display"] is None and h["value"]["progress"] is None
+    inw = h["inward"]
+    assert inw["otif_pct"] is None and inw["on_time_pct"] is None and inw["fill_pct"] is None and inw["grn_delay_days"] is None
+    assert inw["deliveries"] == 0 and inw["vendors"] == []
+    assert inw["orders"]["open"] == 0 and inw["orders"]["order_fill_pct"] is None
+    assert h["status"] != "watch" or "OTIF" not in (h["focus"] or "")
+    assert "errors" not in o
+
+
+def test_overview_vendor_numbers_equal_the_agent_scorecard():
+    from categorydesk import performance
+
+    inw = agent(get(), "harbor")["inward"]
+    assert inw["vendors"], "seeded vendors have order history"
+    for v in inw["vendors"]:
+        sc = performance.vendor_scorecard(v["vendor_id"])
+        assert v["otif_pct"] == sc["overall"]["otif_pct"] and v["fill_pct"] == sc["overall"]["fill_rate_pct"]
+        assert v["on_time_pct"] == sc["overall"]["on_time_pct"] and v["deliveries"] == sc["overall"]["pos"]

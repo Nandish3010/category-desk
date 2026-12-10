@@ -15,7 +15,10 @@ RELATIONSHIP_TOOLS = ["relationship_profile", "log_promise", "mark_promise", "sh
                       "relationship_readiness", "propose_leadership_meeting"]
 # Extra tools keyed by agent id (so the compass entry, owned by the growth work, stays untouched).
 EXTRA_TOOLS: dict[str, list[str]] = {"compass": ["relationship_profile", "relationship_readiness", "meeting_brief",
-                                                 "suggest_meeting_slots", "request_leadership_meeting"]}  # fmt: skip
+                                                 "suggest_meeting_slots", "request_leadership_meeting", "get_vendor_scorecard", "log_promise"]}  # fmt: skip
+# Round 4: replenishment and pricing (tools in tools/supply.py and tools/pricing.py; their instructions arrive in the preloaded context, see supply_context.py)
+EXTRA_TOOLS["compass"] += ["get_stockout_risks", "preview_po", "draft_po", "submit_po", "get_price_gaps", "propose_price_change"]
+EXTRA_TOOLS.setdefault("harbor", []).append("confirm_po_with_vendor")
 
 RULES_TEXT = """\
 Rules for every call:
@@ -104,7 +107,7 @@ AGENTS: dict[str, dict[str, Any]] = {
                 "return, check every number they put on the table with evaluate_offer, log concessions given and received, "
                 "and record the agreement. Follow up on anything left open from earlier calls first, in plain words.",  # fmt: skip
         "tools": ["get_vendor_terms", "get_targets", "evaluate_offer", "record_agreement", "get_trade_levers",
-                  "log_concession", "get_dispute", *RELATIONSHIP_TOOLS],  # fmt: skip
+                  "log_concession", "get_dispute", "get_vendor_scorecard", *RELATIONSHIP_TOOLS],  # fmt: skip
     },
     "harbor": {
         "id": "harbor",
@@ -121,9 +124,16 @@ AGENTS: dict[str, dict[str, Any]] = {
                 "the warehouse lead once at the end, and request the GRN. With vendor contacts also build the "
                 "relationship (insight exchange).",  # fmt: skip
         "tools": ["get_po", "update_dispatch", "get_free_slots", "reschedule_slot", "flag_short_shipment",
-                  "notify_warehouse", "record_grn", *RELATIONSHIP_TOOLS],  # fmt: skip
+                  "notify_warehouse", "record_grn", "get_vendor_scorecard", *RELATIONSHIP_TOOLS],  # fmt: skip
     },
 }
+
+
+AGENTS["compass"]["kinds"] = [*AGENTS["compass"]["kinds"], "vendor", "brand"]  # vendor performance review calls (Compass to a vendor or brand contact)
+
+
+def is_vendor_review(agent_id: str, counterparty: dict) -> bool:
+    return agent_id == "compass" and counterparty.get("kind") in ("vendor", "brand")
 
 
 def voice_for(agent_id: str) -> tuple[str, str | None]:
@@ -176,6 +186,7 @@ def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task
             RULES_TEXT,
             get_pack().prompt_block(),
             COMPASS_MEETING_RULES,
+            *([vp.COMPASS_VENDOR_REVIEW] if is_vendor_review(agent_id, counterparty) else []),
             f"Today is {date.today().isoformat()}.",
             f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
             f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred language "
@@ -191,6 +202,7 @@ def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task
             vp.HUMAN_SPEECH,
             vp.EXPRESSION,
             *([vp.NEGOTIATION] if agent_id == "anchor" else []),
+            *([vp.PERFORMANCE_RULES] if agent_id == "harbor" and counterparty.get("kind") in ("vendor", "brand") else []),
             *([vp.NEGOTIATION, vp.BEACON_TERMS, vp.BEACON_ONBOARDING_POLICY] if agent_id == "beacon" else []),
             get_pack().prompt_block(),
             RELATIONSHIP_RULES,
@@ -214,6 +226,8 @@ def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task
 def connect_message(agent_id: str, counterparty: dict, task: dict | None) -> str:
     a = AGENTS[agent_id]
     goal = task["goal"] if task else a["goal"]
+    if is_vendor_review(agent_id, counterparty) and not task:
+        goal = "Run a short vendor performance review: greet them, share how deliveries have gone (the scorecard is in your context), ask what is behind it, agree an improvement plan."
     if agent_id != "compass":
         lang = preferred_language(counterparty)
         goal = task["goal"] if task else vp.OPENING_GOALS[agent_id]

@@ -30,6 +30,10 @@ LATENCY_WATCH_MS = 1500
 SUCCESS_ALERT_PCT = 60
 RELATIONSHIP_FOCUS_BELOW = 70
 FOCUS_CAP = 8
+INWARD_WINDOW_DAYS = 90
+ORDER_DONE = {"received", "grn_done"}
+DEFAULT_IN_FULL_PCT = 98
+DEFAULT_OTIF_TARGET_PCT = 90
 
 
 # ---------------- small helpers ----------------
@@ -117,6 +121,19 @@ class _Ctx:
     def name(self, cp_id: str | None) -> str | None:
         cp = self.cps.get(cp_id or "")
         return cp["name"] if cp else None
+
+    def inward(self) -> dict:
+        if getattr(self, "_inward", None) is None:
+            self._inward = _inward_stats(self)
+        return self._inward
+
+    def vendor_otif_gap(self, vendor_id: str | None) -> str | None:
+        """'OTIF 50% vs 90% target' when this vendor is below the inward OTIF target, else None."""
+        inw = self.inward()
+        for v in inw["vendors"]:
+            if v["vendor_id"] == vendor_id and v["below_target"]:
+                return f"OTIF {v['otif_pct']:.0f}% vs {inw['target_otif_pct']:.0f}% target"
+        return None
 
 
 def _action(ctx: _Ctx, id_: str, kind: str, severity: str, agent: str | None, title: str, why: str, buttons: list[dict],
@@ -253,10 +270,11 @@ def _dispute_actions(ctx: _Ctx) -> list[dict]:
 def build_actions(ctx: _Ctx, errors: dict[str, str]) -> list[dict]:
     out: list[dict] = []
     for name, fn in (("approvals", _approval_actions), ("held_bookings", _held_booking_actions), ("promises", _promise_actions),
-                     ("call_issues", _call_issue_actions), ("disputes", _dispute_actions)):  # fmt: skip
+                     ("call_issues", _call_issue_actions), ("disputes", _dispute_actions), ("supply", _supply_actions)):  # fmt: skip
         out += _safe(f"actions.{name}", lambda fn=fn: fn(ctx), [], errors)
     # within a severity, decisions only the manager can make come first, then money on hold, then the rest (oldest first)
-    kind_rank = {"approval": 0, "held_booking": 1, "dispute": 2, "overdue_promise": 3, "call_issue": 4}
+    kind_rank = {"approval": 0, "held_booking": 1, "dispute": 2, "overdue_promise": 3, "call_issue": 4,
+                "stockout": 3, "price_gap": 5}
     out.sort(key=lambda a: (SEV[a["severity"]], kind_rank.get(a["kind"], 9), a["ts"] is None, a["ts"] or ""))
     return out
 
@@ -315,24 +333,113 @@ def _compass_value(ctx: _Ctx) -> dict:
             "_booked": booked, "_held": held}  # fmt: skip
 
 
-def _harbor_value(ctx: _Ctx) -> dict:
-    cutoff = (datetime.fromisoformat(ctx.today) - timedelta(days=90)).date().isoformat()
-    rows = [r for r in get_store().find("rel_events", {"kind": "delivery"}) if _day_of(r["ts"]) >= cutoff and isinstance(r["data"], dict)
-            and "on_time" in r["data"]]  # fmt: skip
-    if not rows:
-        return {
-            "label": "On-time inward",
-            "display": None,
-            "sub": "no deliveries in the last 90 days",
-            "progress": None,
-        }
-    pct = 100 * sum(1 for r in rows if r["data"]["on_time"]) / len(rows)
+def _inward_rules() -> tuple[float, float]:
+    inw = (rules.playbook() or {}).get("inward") or {}
+    return (_num(inw.get("in_full_pct")) or DEFAULT_IN_FULL_PCT, _num(inw.get("otif_target_pct")) or DEFAULT_OTIF_TARGET_PCT)
+
+
+def _mean(vals: list[float]) -> float | None:
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def _delivery_stats(rows: list[dict], in_full: float) -> dict:
+    """OTIF = on time AND fill_pct >= in_full, over deliveries that have both fields; null when there are none."""
+    ds = [r["data"] for r in rows]
+    ot = [bool(d["on_time"]) for d in ds if d.get("on_time") is not None]
+    fl = [f for f in (_num(d.get("fill_pct")) for d in ds) if f is not None]
+    both = [(bool(d["on_time"]), f) for d in ds if d.get("on_time") is not None and (f := _num(d.get("fill_pct"))) is not None]
+    gd = [g for g in (_num(d.get("grn_delay_days")) for d in ds) if g is not None]
     return {
-        "label": "On-time inward",
-        "display": f"{pct:.0f}%",
-        "sub": f"{len(rows)} deliveries in the last 90 days",
-        "progress": round(pct / 100, 2),
-    }
+        "otif_pct": round(100 * sum(1 for o, f in both if o and f >= in_full) / len(both), 1) if both else None,
+        "on_time_pct": round(100 * sum(ot) / len(ot), 1) if ot else None,
+        "fill_pct": _mean(fl), "grn_delay_days": _mean(gd), "deliveries": len(ds),
+    }  # fmt: skip
+
+
+def _order_stats(ctx: _Ctx) -> dict:
+    pos = [p for p in get_store().find("purchase_orders", order_by="id") if p["status"] != "draft"]  # drafts are not orders yet
+    open_ = [p for p in pos if p["status"] not in ORDER_DONE]
+    soon = ctx.now + timedelta(hours=24)
+
+    def due(p: dict) -> bool:
+        eta = _parse(p.get("eta"))
+        return bool(eta and ctx.now <= eta <= soon)
+
+    def units(rows: list[dict], key: str) -> int:
+        return int(sum(_num(p.get(key)) or 0 for p in rows))
+
+    ordered_open = units(open_, "qty_ordered")
+    return {
+        "open": len(open_), "in_transit": sum(1 for p in pos if p["status"] == "dispatched"),
+        "received": len(pos) - len(open_), "due_24h": sum(1 for p in open_ if due(p)),
+        "no_driver": sum(1 for p in open_ if p["status"] in ("raised", "dispatched") and not p.get("driver_id")),
+        "units_ordered": units(pos, "qty_ordered"), "units_dispatched": units(pos, "qty_dispatched"),
+        "units_received": units(pos, "qty_received"),
+        "order_fill_pct": round(100 * units(open_, "qty_dispatched") / ordered_open, 1) if ordered_open else None,
+    }  # fmt: skip
+
+
+def _inward_stats(ctx: _Ctx) -> dict:
+    in_full, target = _inward_rules()
+    cutoff = (datetime.fromisoformat(ctx.today) - timedelta(days=INWARD_WINDOW_DAYS)).date().isoformat()
+    rows = [r for r in get_store().find("rel_events", {"kind": "delivery"}) if _day_of(r["ts"]) >= cutoff and isinstance(r["data"], dict)]
+    by_vendor: dict[str, list[dict]] = {}
+    for r in rows:
+        cp = ctx.cps.get(r["counterparty_id"])
+        vid = cp.get("org_id") if cp and cp["kind"] in ("brand", "vendor") else None
+        if vid:
+            by_vendor.setdefault(vid, []).append(r)
+    from . import performance  # single source of truth for per-vendor numbers (same function the agents use)
+
+    vendors, pooled = [], []
+    for vid in sorted(set(by_vendor) | set(ctx.vendors)):
+        sc = performance.vendor_scorecard(vid, today=datetime.fromisoformat(ctx.today).date())
+        if sc.get("has_history"):
+            o = sc["overall"]
+            tgt = sc["targets"]["otif_pct"]
+            vendors.append({"vendor_id": vid, "name": sc["vendor"], "otif_pct": o["otif_pct"], "on_time_pct": o["on_time_pct"],
+                            "fill_pct": o["fill_rate_pct"], "deliveries": o["pos"], "grn_delay_days": sc["avg_grn_delay_days"],
+                            "last_4_weeks_otif_pct": sc["last_4_weeks"]["otif_pct"], "below_target": o["otif_pct"] < tgt,
+                            "source": "scorecard"})  # fmt: skip
+            pooled.append(o)
+        elif vid in by_vendor:
+            st = _delivery_stats(by_vendor[vid], in_full)
+            vendors.append({"vendor_id": vid, "name": (ctx.vendors.get(vid) or {}).get("name", vid), "otif_pct": st["otif_pct"],
+                            "on_time_pct": st["on_time_pct"], "fill_pct": st["fill_pct"], "deliveries": st["deliveries"],
+                            "below_target": st["otif_pct"] is not None and st["otif_pct"] < target})  # fmt: skip
+    vendors.sort(key=lambda v: (v["otif_pct"] is None, v["otif_pct"] if v["otif_pct"] is not None else 0, v["name"]))
+    n = sum(o["pos"] for o in pooled)
+    if n:  # headline = PO-weighted over the scorecards of the vendors that have order history
+        head = {k: round(sum(o[k] * o["pos"] for o in pooled) / n, 1) for k in ("otif_pct", "on_time_pct", "fill_rate_pct")}
+        headline = {"otif_pct": head["otif_pct"], "on_time_pct": head["on_time_pct"], "fill_pct": head["fill_rate_pct"], "grn_delay_days": None, "deliveries": n}
+    else:
+        vendor_rows = [r for vrows in by_vendor.values() for r in vrows]
+        headline = _delivery_stats(vendor_rows, in_full)
+    return {**headline, "target_otif_pct": target, "in_full_pct": in_full, "vendors": vendors, "orders": _order_stats(ctx)}
+
+
+def _harbor_value(ctx: _Ctx) -> dict:
+    inw = ctx.inward()
+    otif = inw["otif_pct"]
+    if otif is None:
+        return {"label": "OTIF (on time, in full)", "display": None, "sub": "no deliveries with on-time and fill data in the last 90 days",
+                "progress": None, "_inward": inw}  # fmt: skip
+    t = inw["target_otif_pct"]
+    parts = [f"on time {inw['on_time_pct']:.0f}%" if inw["on_time_pct"] is not None else None,
+             f"fill {inw['fill_pct']:.0f}% avg" if inw["fill_pct"] is not None else None,
+             f"{inw['deliveries']} deliveries", f"target {t:.0f}%"]  # fmt: skip
+    out = {"label": "OTIF (on time, in full)", "display": f"{otif:.0f}%", "sub": " · ".join(p for p in parts if p),
+           "progress": round(otif / 100, 2), "_inward": inw}  # fmt: skip
+    if otif < t:
+        worst = next((v for v in inw["vendors"] if v["below_target"]), None)
+        out["_below_target"] = True
+        if worst:
+            bits = [f"fill {worst['fill_pct']:.0f}%" if worst["fill_pct"] is not None else None,
+                    f"on time {worst['on_time_pct']:.0f}%" if worst["on_time_pct"] is not None else None]  # fmt: skip
+            out["_hint"] = f"{worst['name']} OTIF {worst['otif_pct']:.0f}% (target {t:.0f}%)" + (": " + ", ".join(b for b in bits if b) if any(bits) else "")
+        else:
+            out["_hint"] = f"OTIF {otif:.0f}% is below the {t:.0f}% target"
+    return out
 
 
 def _doc_state(v: Any) -> str:
@@ -430,6 +537,7 @@ def build_agents(ctx: _Ctx, errors: dict[str, str]) -> list[dict]:
                 status, focus = "watch", f"Average response time is {avg_lat} ms"
             if success is not None and success < SUCCESS_ALERT_PCT:
                 status, focus = "alert", f"Only {success}% of ended calls produced an outcome"
+            inward = value.pop("_inward", None)
             held = value.pop("_held", None)
             value.pop("_booked", None)
             value.pop("_hint", None)
@@ -446,6 +554,7 @@ def build_agents(ctx: _Ctx, errors: dict[str, str]) -> list[dict]:
                                   if ended else "no ended calls yet"),
                 "avg_latency_ms": avg_lat, "latency_calls": len(lat.get(aid, [])),
                 "value": value, "last_call": _last_call(aid, ctx, ended_summary), "focus": focus,
+                **({"inward": inward} if inward is not None else {}),
                 "default_counterparty_id": _default_cp(aid, ctx),
             }  # fmt: skip
 
@@ -477,6 +586,9 @@ def _relationship_focus(ctx: _Ctx) -> tuple[list[dict], int]:
         if h["band"] != "at risk" and not falling and h["score"] >= RELATIONSHIP_FOCUS_BELOW:
             continue
         why = [f"{d['label']}: {d['display']}" for d in h["drivers"][:2]]
+        gap = ctx.vendor_otif_gap(cp.get("org_id")) if cp["kind"] in ("brand", "vendor") else None
+        if gap:
+            why.append(gap)
         btn = _open_call(cp)
         items.append({"kind": "relationship", "title": f"{cp['name']} relationship at {h['score']}/100", "why": why, "score": h["score"],
                       "agent": btn["agent"], "button": btn, "_sev": 100 - h["score"] + (10 if falling else 0)})  # fmt: skip
@@ -490,7 +602,7 @@ def _po_focus(ctx: _Ctx) -> list[dict]:
     for p in st.find("promises", {"status": "broken"}):
         broken[p["counterparty_id"]] = broken.get(p["counterparty_id"], 0) + 1
     for po in st.find("purchase_orders", order_by="id"):
-        if po["status"] in ("received", "grn_done"):
+        if po["status"] in ("received", "grn_done", "draft"):
             continue
         reasons: list[str] = []
         sev = 0
@@ -509,6 +621,9 @@ def _po_focus(ctx: _Ctx) -> list[dict]:
         if vendor_cp and relationships.health(vendor_cp["id"])["band"] == "at risk":
             reasons.append("vendor relationship is at risk")
             sev += 20
+        gap = ctx.vendor_otif_gap(po["vendor_id"])
+        if gap:
+            reasons.append(gap)
         who = [x for x in (vendor_cp["id"] if vendor_cp else None, po.get("driver_id")) if x]
         nb = sum(broken.get(x, 0) for x in who)
         if nb:
@@ -551,6 +666,18 @@ def _growth_focus(ctx: _Ctx) -> list[dict]:
     return items
 
 
+def _supply_actions(ctx: _Ctx) -> list[dict]:
+    from . import supply_overview
+
+    return supply_overview.actions(ctx, _action, _open_call)
+
+
+def _supply_focus(ctx: _Ctx) -> list[dict]:
+    from . import supply_overview
+
+    return supply_overview.focus(ctx, _open_call)
+
+
 def build_focus(ctx: _Ctx, errors: dict[str, str]) -> tuple[list[dict], int | None]:
     rel_items: list[dict] = []
     at_risk: int | None = None
@@ -562,6 +689,7 @@ def build_focus(ctx: _Ctx, errors: dict[str, str]) -> tuple[list[dict], int | No
         rel_items
         + _safe("focus.pos", lambda: _po_focus(ctx), [], errors)
         + _safe("focus.growth", lambda: _growth_focus(ctx), [], errors)
+        + _safe("focus.supply", lambda: _supply_focus(ctx), [], errors)
     )
     items.sort(key=lambda i: -i["_sev"])
     out = []
@@ -581,8 +709,13 @@ SOURCES = {
     "actions_done": "events of type tool or write for the agent that were not undone",
     "anchor_value": "Average margin_pct of terms with status agreed, against the playbook margin target",
     "compass_value": "g_slots sold or held with a package_id (booked via Compass); month total from g_slots sold this month",
-    "harbor_value": "rel_events kind delivery with on_time, last 90 days",
+    "harbor_value": "rel_events kind delivery, last 90 days: OTIF = on_time and fill_pct at or above the playbook in_full_pct, over deliveries with both fields",
+    "harbor_otif": "Per vendor (counterparty org_id) over the last 90 days: OTIF, mean fill_pct and on-time share of rel_events kind delivery; below_target uses playbook inward.otif_target_pct. Drivers and warehouses are excluded",
+    "harbor_fill": "Mean fill_pct and mean grn_delay_days over rel_events kind delivery in the last 90 days; units fill is qty_dispatched over qty_ordered on open purchase orders",
+    "harbor_orders": "purchase_orders: open = not received or grn_done; in transit = dispatched; due in 24 h = eta within the next 24 hours and open; no driver = raised or dispatched with no driver_id",
     "beacon_value": "brand_applications with status approved, onboarded or listed; documents received over all documents",
+    "stockout": "supply_skus daily units (90 days) forecast with a weekday pattern and trend, against stock on hand and open purchase orders; critical = runs out before an order placed today could land",
+    "price_gap": "price_watch competitor prices against our price (playbook pricing.gap_alert_pct), margin if matched with the SKU elasticity guess; urgent = costlier by pricing.urgent_gap_pct or more",
     "focus": "relationships.health() scores, purchase_orders vs dock slots, ETAs, promises, and the current growth plan vs g_packages",
 }
 

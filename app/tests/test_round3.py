@@ -259,3 +259,149 @@ def test_beacon_application_lookup_accepts_counterparty_id_and_company_name():
     by_id = beacon._app("BR-02")
     assert by_id and by_id["brand"].lower() in S().get("counterparties", "BR-02")["name"].lower()
     assert beacon._app(S().get("counterparties", "BR-02")["name"])["id"] == by_id["id"]
+
+
+def _pctx(agent="anchor", cp="V-WHI", call_id="CALL-PROM"):
+    ctx = make_ctx(agent, cp, call_id)
+    ctx.require_evidence = True
+    return ctx
+
+
+def test_promise_must_have_been_said_and_be_within_authority():
+    ctx = _pctx()
+    ctx.transcript += [{"role": "agent", "text": "Can we do 27.5 percent?"}, {"role": "caller", "text": "No, 27 is my limit. Bye."}]
+    r = run_tool(ctx, "log_promise", {"counterparty": "V-WHI", "direction": "ours", "text": "Raise the leadership meeting with the category manager"})
+    assert r["ok"] is False and r.get("not_understood")
+    r = run_tool(ctx, "log_promise", {"counterparty": "V-WHI", "direction": "theirs", "text": "Share the Pongal pack plan"})
+    assert r["ok"] is False  # a seeded old promise, nobody said it on this call
+    ctx.transcript.append({"role": "agent", "text": "I will send you the margin sheet tomorrow."})
+    r = run_tool(ctx, "log_promise", {"counterparty": "V-WHI", "direction": "ours", "text": "Send the margin sheet tomorrow"})
+    assert r["ok"] is True
+
+
+def test_close_without_agreement_says_check_with_manager_from_python_state():
+    ctx = _pctx(call_id="CALL-CLOSE")
+    ctx.transcript.append({"role": "caller", "text": "Okay, thanks, bye."})
+    r = run_tool(ctx, "end_call", {"summary_hint": "x"})
+    assert r["ok"] and "check with my manager and call you back today" in r["close_instruction"]
+    ctx2 = _pctx(call_id="CALL-CLOSE2")
+    ctx2.agreement_recorded = True
+    ctx2.transcript.append({"role": "caller", "text": "Thanks, bye."})
+    assert "close_instruction" not in run_tool(ctx2, "end_call", {"summary_hint": "x"})
+
+
+def test_near_miss_agreement_returns_concrete_alternatives():
+    from categorydesk.tools import anchor
+
+    ctx = _pctx(call_id="CALL-NEAR")
+    for m, d in ((27.5, 30), (27.0, 21), (27.5, 25)):
+        anchor.evaluate_offer(ctx, vendor="V-WHI", margin_pct=m, credit_days=d, moq_units=300)
+    ctx.transcript += [{"role": "agent", "text": "27.5 percent and 25 days, right?"}, {"role": "caller", "text": "Yes, 27.5 percent and 25 days, agreed."}]
+    r = run_tool(ctx, "record_agreement", {"vendor": "V-WHI", "margin_pct": 27.5, "credit_days": 25, "confirmed": True})
+    assert r["ok"] is False and r["not_agreed"]
+    a, b = r["propose_instead"]["a"], r["propose_instead"]["b"]
+    assert a["credit_days"] == 25 and a["margin_pct"] > 27.5
+    assert b["margin_pct"] == 27.5 and 25 < b["credit_days"] <= 30
+    assert "spoke too soon" in r["error"]  # the instruction forbids the phrase
+    assert not ctx.agreement_recorded
+
+
+def test_beacon_cannot_recommend_approval_before_caller_confirms_documents():
+    ctx = _pctx("beacon", "BR-02", "CALL-BEA")
+    ctx.transcript.append({"role": "caller", "text": "Hello, Isha here. Go ahead."})
+    r = run_tool(ctx, "set_onboarding_status", {"application": "Munchkin Naturals", "status": "approved", "confirmed": True})
+    assert r["ok"] is False and r.get("not_understood")
+    ctx.transcript += [{"role": "agent", "text": "Are all your documents in?"}, {"role": "caller", "text": "Yes, all our documents are in."}]
+    r = run_tool(ctx, "set_onboarding_status", {"application": "Munchkin Naturals", "status": "approved", "confirmed": True})
+    assert r.get("approval_required") is True
+
+
+# ---------------- vendor scorecard (metric math, tools, prompts) ----------------
+
+
+def _seed_hist(rows):
+    st = S()
+    st.bulk_put("po_history", rows)
+
+
+def _row(po, sku, ordered, got, promised, received, grn, vendor="V-TST"):
+    return {"id": f"{po}-{sku}", "po_id": po, "vendor_id": vendor, "sku": sku, "ordered_qty": ordered, "received_qty": got, "order_date": promised,
+            "promised_date": promised, "received_date": received, "grn_date": grn, "short_reason": ""}
+
+
+def test_scorecard_metric_math():
+    from datetime import date, timedelta
+
+    from categorydesk import performance
+
+    st = S()
+    st.put("vendors", {"id": "V-TST", "name": "Testco", "category": "x"})
+    d = date.today()
+
+    def iso(n):
+        return (d - timedelta(days=n)).isoformat()
+
+    rows = [
+        _row("P1", "A", 100, 100, iso(60), iso(60), iso(59)),  # OTIF
+        _row("P2", "A", 100, 90, iso(50), iso(50), iso(50)),  # on time, short 90 percent: not in full
+        _row("P3", "A", 50, 50, iso(40), iso(38), iso(36)), _row("P3", "B", 50, 50, iso(40), iso(38), iso(36)),  # 2 days late, full
+        _row("P4", "B", 100, 100, iso(10), iso(10), iso(9)),  # recent OTIF
+        _row("P5", "B", 100, 70, iso(5), iso(5), iso(5)),  # recent short
+    ]
+    _seed_hist(rows)
+    sc = performance.vendor_scorecard("V-TST")
+    o = sc["overall"]
+    assert o["pos"] == 5 and o["short_shipments"] == 2
+    assert o["fill_rate_pct"] == round(100 * 460 / 500, 1)  # 100+90+100+100+70 of 500 ordered
+    assert o["otif_pct"] == 40.0  # P1 and P4 only
+    assert o["on_time_pct"] == 80.0 and o["avg_delay_days"] == 2.0
+    assert sc["last_4_weeks"]["pos"] == 2 and sc["last_4_weeks"]["otif_pct"] == 50.0
+    assert sc["before_that"]["otif_pct"] == round(100 / 3, 1)
+    assert sc["worst_skus"][0]["sku"] == "B" and sc["worst_skus"][0]["units_short"] == 30
+    assert sc["meets_targets"] == {"fill_rate": False, "otif": False}
+
+
+def test_seeded_vendors_tell_the_intended_story():
+    from categorydesk import performance
+
+    whi, paw, mun = (performance.vendor_scorecard(v) for v in ("V-WHI", "V-PAW", "V-MUN"))
+    assert whi["meets_targets"]["otif"] and whi["meets_targets"]["fill_rate"] and not whi["chronic"]
+    assert paw["trend"]["direction"] == "worse" and paw["last_4_weeks"]["otif_pct"] < performance.targets()["otif_pct"] and not paw["chronic"]
+    assert paw["worst_skus"][0]["sku"].endswith("1 kg")
+    assert mun["chronic"] and mun["overall"]["fill_rate_pct"] < 95
+    assert [o["po_id"] for o in paw["open_pos_at_risk"]] == ["PO-2041"]
+    assert 10 <= whi["overall"]["pos"] <= 20 and mun["overall"]["pos"] >= 10
+
+
+def test_scorecard_tool_and_prompts(monkeypatch):
+    ctx = make_ctx("harbor", "DRV-07")
+    r = run_tool(ctx, "get_vendor_scorecard", {"vendor": "PawPure"})
+    assert r["ok"] and r["vendor_id"] == "V-PAW" and r["last_4_weeks"]["pos"] >= 5
+    for a in ("harbor", "anchor", "compass"):
+        assert "get_vendor_scorecard" in agents.tool_names(a)
+    text = preload.build("harbor", S().get("counterparties", "PAWPURE"), None)
+    assert "on time and in full" in text and "Our targets" in text and "OTIF" not in text
+    drv = preload.build("harbor", S().get("counterparties", "DRV-07"), None)
+    assert "Delivery performance" not in drv  # never with a driver
+    si = agents.system_instruction("harbor", S().get("counterparties", "PAWPURE"), "", None, text)
+    assert "Vendor performance" in si
+    assert "Vendor performance (" not in agents.system_instruction("harbor", S().get("counterparties", "DRV-07"), "", None, drv)
+    rev = agents.system_instruction("compass", S().get("counterparties", "BR-02"), "", None, preload.build("compass", S().get("counterparties", "BR-02"), None))
+    assert "vendor performance review" in rev and "chronic" in rev
+    mgr = agents.system_instruction("compass", S().get("counterparties", "MGR-01"), "", None, "")
+    assert "vendor performance review" not in mgr  # manager calls unchanged
+
+
+def test_their_promise_needs_the_callers_own_words_and_anchor_must_close_with_manager_line():
+    ctx = _pctx("harbor", "PAWPURE", "CALL-THEIRS")
+    ctx.transcript += [{"role": "agent", "text": "Please do not forget to send the artwork."}, {"role": "caller", "text": "Okay."}]
+    r = run_tool(ctx, "log_promise", {"counterparty": "PAWPURE", "direction": "theirs", "text": "Send artwork for the new pack"})
+    assert r["ok"] is False  # only the agent said it
+    ctx.transcript.append({"role": "caller", "text": "I will make sure the 1 kg packs go out in full from Monday."})
+    assert run_tool(ctx, "log_promise", {"counterparty": "PAWPURE", "direction": "theirs", "text": "1 kg packs go out in full from Monday"})["ok"]
+    a = _pctx("anchor", "V-WHI", "CALL-NOAGREE")
+    run_tool(a, "evaluate_offer", {"vendor": "V-WHI", "margin_pct": 27.0, "credit_days": 30, "moq_units": 300})
+    a.transcript += [{"role": "agent", "text": "Can you do 27.5?"}, {"role": "caller", "text": "No. Okay, thanks, bye."}]
+    assert run_tool(a, "end_call", {})["ok"] is False
+    a.transcript.append({"role": "agent", "text": "Let me check with my manager and call you back today."})
+    assert run_tool(a, "end_call", {})["ok"] is True

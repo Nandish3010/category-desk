@@ -10,8 +10,13 @@ Beacon's dispute and approvals, human speech with honesty about being an AI): sc
 r2 (Anchor, English vendor pushing on margin and payment days), r3 (Beacon, English brand on the dispute and onboarding). These
 are appended to the report under a "Round 3" heading; the earlier content of the report is kept.
 
+Round 4 (replenishment and pricing): scenarios s1 (Compass: what is at risk of stock-out this week, price position, hand a vendor-funding ask to
+Anchor), s2 (Compass: draft and submit a PO that needs approval, propose a price change), s3 (Harbor confirms a drafted PO with the vendor),
+s4 (Harbor, vendor says a different quantity). They are written under a "Round 4" heading; Round 3 and earlier content is kept.
+
 Usage: cd app && uv run python scripts/live_checks.py [a b c d]      (rewrites the report)
        cd app && uv run python scripts/live_checks.py r1 r2 r3      (replaces the Round 3 section only)
+       cd app && uv run python scripts/live_checks.py s1 s2 s3 s4   (replaces the Round 4 section only)
 """
 
 from __future__ import annotations
@@ -154,7 +159,125 @@ SCENARIOS = {
         "scripts": ["Latin"] * 6,
         "forbid_tools": ["propose_leadership_meeting"],
     },
+    "r4": {
+        "title": "r4. Harbor with PawPure (PAWPURE, Karan, Hinglish) about PO-2041: delivery performance and a corrective action",
+        "agent": "harbor", "cp": "PAWPURE", "who": "Harbor", "round3": True,
+        "turns": [
+            "Haan ji, Karan here. Boliye.",
+            "Haan PO-2041 ka truck kal subah pahunch jayega, poore 100 carton hain.",
+            "Haan theek hai, kal 10 baje ka slot hi rakho.",
+            "Honestly, our 1 kg pack line had a staffing problem, the new operators were slow, so some orders went short.",
+            "Yes, I will make sure the 1 kg packs go out in full from Monday.",
+            "Haan, yes, that works. Thanks.",
+            "Okay, bye.",
+        ],
+        "expect_tools": ["end_call"],
+        "expect_any": [["get_vendor_scorecard", "log_promise"]],
+        "scripts": ["Latin"] * 7,
+    },
+    "r5": {
+        "title": "r5. Compass vendor review with Munchkin Naturals (BR-02, Isha, English): scorecard, causes, improvement plan, no meeting for routine",
+        "agent": "compass", "cp": "BR-02", "who": "Compass", "round3": True,
+        "turns": [
+            "Hello, Isha here.",
+            "Yes, I know deliveries have been rough. Our raw material supplier delayed us and a few pallets got damaged in transit.",
+            "We can fix the packaging. I will make sure damaged cartons are repacked before dispatch from next week.",
+            "Yes, that is fine, please note that down.",
+            "Do we really need a leadership meeting for this?",
+            "Okay, thanks. Bye.",
+        ],
+        "expect_tools": ["end_call"],
+        "expect_any": [["get_vendor_scorecard", "log_promise"]],
+        "scripts": ["Latin"] * 6,
+        "forbid_tools": ["request_leadership_meeting", "propose_leadership_meeting"],
+    },
+    # ---- Round 4: replenishment and pricing ----
+    "s1": {
+        "title": "s1. Compass with the manager: what is at risk of stock-out this week, what is our price position, hand a vendor-funding ask to Anchor",
+        "agent": "compass", "cp": "MGR-01", "who": "Compass", "round4": True, "post": "supply",
+        "turns": [
+            "What's at risk of stock-out this week?",
+            "Okay. And what's our price position against the competitors?",
+            "On the Whiskerly chicken biscuits we can't match without breaking our margin floor. Ask the vendor to fund the match, please hand that to Anchor.",
+            "Yes, go ahead.",
+            "Thanks, that's all. Bye.",
+        ],
+        "expect_tools": ["get_stockout_risks", "get_price_gaps", "end_call"],
+        "expect_any": [["create_task"]],
+    },
+    "s2": {
+        "title": "s2. Compass with the manager: draft and submit a PO that needs the manager's OK, propose a price change",
+        "agent": "compass", "cp": "MGR-01", "who": "Compass", "round4": True, "post": "supply",
+        "turns": [
+            "Draft a purchase order for the Munchkin clumping litter, whatever quantity you suggest.",
+            "Yes, draft it.",
+            "Now submit it to the vendor.",
+            "Okay, understood.",
+            "Yes, please ask Harbor to confirm the quantity and dispatch date with the vendor.",
+            "Also propose matching the competitor price on the Munchkin Cat Crunchies, one sixty five rupees.",
+            "Yes, send that for approval.",
+            "Thanks, bye.",
+        ],
+        "expect_tools": ["draft_po", "submit_po", "create_task", "propose_price_change", "end_call"],
+    },
+    "s3": {
+        "title": "s3. Harbor with PawPure (PAWPURE, Karan, Hinglish): confirm a drafted PO's quantity and dispatch date",
+        "agent": "harbor", "cp": "PAWPURE", "who": "Harbor", "round4": True, "post": "supply", "setup": "po_confirm",
+        "turns": [
+            "Haan ji, Karan here. Boliye.",
+            "Haan, 34 cartons ka order hai na? Ho jayega. Hum Thursday tak dispatch kar denge.",
+            "Haan, bilkul, 34 cartons aur Thursday ko dispatch, theek hai.",
+            "Okay, thank you. Bye.",
+        ],
+        "expect_tools": ["confirm_po_with_vendor", "end_call"],
+    },
+    "s4": {
+        "title": "s4. Harbor with PawPure: the vendor says a different quantity (20 cartons instead of 34) and a later date",
+        "agent": "harbor", "cp": "PAWPURE", "who": "Harbor", "round4": True, "post": "supply", "setup": "po_confirm",
+        "turns": [
+            "Haan ji, Karan here. Boliye.",
+            "Humare paas abhi sirf 20 cartons ready hain, baaki next week. Hum Saturday tak dispatch kar sakte hain.",
+            "Haan, 20 cartons aur Saturday, bilkul sahi.",
+            "Ji, aap manager se baat kar lo. Thank you, bye.",
+        ],
+        "expect_tools": ["confirm_po_with_vendor", "end_call"],
+    },
 }  # fmt: skip
+
+
+def setup_po_confirm() -> str:
+    """Draft and submit a PO for PawPure's salmon bites (34 cartons) and give Harbor the task of confirming it; returns the task id."""
+    from categorydesk import db
+    from categorydesk.session import make_ctx
+    from categorydesk.store import get_store
+    from categorydesk.tools.common import run_tool
+
+    ctx = make_ctx("compass", "MGR-01")
+    po = run_tool(ctx, "draft_po", {"target": "PAW-T2", "confirmed": True})["po_id"]
+    run_tool(ctx, "submit_po", {"po_id": po, "confirmed": True})
+    tid = db.new_id("TSK")
+    get_store().put("tasks", {"id": tid, "agent": "harbor", "counterparty_id": "PAWPURE", "status": "open", "created_by": "compass", "ts": db.now(),
+                              "goal": f"Confirm {po}: ask the vendor how many cartons they will send and the dispatch date, and log what they say."})  # fmt: skip
+    return tid
+
+
+def post_supply(res: dict) -> list[str]:
+    """What the call left in the database: approvals, draft and submitted POs with the vendor's confirmation, tasks, price rows."""
+    from categorydesk.store import get_store
+
+    st = get_store()
+    out = []
+    for a in st.find("approvals", order_by="ts"):
+        out.append(f"approval {a['id']} kind `{a['kind']}` rule `{a['rule']}` status {a['status']}: {a['payload'].get('summary')}")
+    for p in st.find("supply_pos", order_by="id"):
+        po = st.get("purchase_orders", p["id"])
+        out.append(f"PO {p['id']} {p['vendor_id']}: status {po['status']} / supply {p['status']}, {po['qty_ordered']} cartons ({p['total_units']} units), value {p['value_inr']}, "
+                   f"vendor said {p['vendor_qty_cartons']} cartons on {p['vendor_dispatch_date']}")  # fmt: skip
+    for t in st.find("tasks", order_by="ts"):
+        if t["created_by"] == "compass" and t["agent"] != "harbor":
+            out.append(f"task {t['id']} for {t['agent']} -> {t['counterparty_id']}: {t['goal'][:300]}")
+    out.append("SKU prices changed: " + (", ".join(f"{s['id']} {s['price_inr']}" for s in st.find("supply_skus") if s["id"] in ("MUN-T1",)) or "none"))
+    return out
 
 
 def free_port() -> int:
@@ -220,7 +343,7 @@ async def collect_turn(ws) -> dict:
 async def run_scenario(url: str, sc: dict) -> dict:
     res = {"title": sc["title"], "turns": [], "errors": [], "call_ended": None, "close": None}
     async with websockets.connect(url, max_size=None) as ws:
-        await ws.send(json.dumps({"type": "start", "agent": sc["agent"], "counterparty_id": sc["cp"], "task_id": None}))
+        await ws.send(json.dumps({"type": "start", "agent": sc["agent"], "counterparty_id": sc["cp"], "task_id": sc.get("task_id")}))
         started = json.loads(await ws.recv())
         res["call_started"] = {k: started.get(k) for k in ("type", "agent", "mode")}
         res["call_id"] = started.get("call_id")
@@ -349,8 +472,8 @@ def backend() -> str:
     return f"Vertex AI {st.project} / {st.location_live}" if st.vertex else "AI Studio API key"
 
 
-def render_round3(items: list[dict], model: str) -> str:
-    L = ["# Round 3", "",
+def render_round3(items: list[dict], model: str, title: str = "Round 3") -> str:
+    L = [f"# {title}", "",
          f"Run: {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')}  |  typed turns over /ws/call, real Gemini Live  |  live model: `{model}` ({backend()})", "",
          "Typed caller turns (Kannada and Malayalam are typed in their own scripts), agent reply = the model's output-audio transcription, tool results "
          "are the real Python outputs. 'Spoken segments' counts separate agent turns after one caller turn (the engine's one-turn-at-a-time check). "
@@ -405,8 +528,9 @@ def post_pitch(base: str, res: dict) -> list[str]:
 
 
 def main() -> None:
-    which = [a for a in sys.argv[1:] if a in SCENARIOS] or [k for k, v in SCENARIOS.items() if not v.get("round3")]
+    which = [a for a in sys.argv[1:] if a in SCENARIOS] or [k for k, v in SCENARIOS.items() if not v.get("round3") and not v.get("round4")]
     round3 = any(SCENARIOS[k].get("round3") for k in which)
+    round4 = any(SCENARIOS[k].get("round4") for k in which)
     port = free_port()
     server = start_server(port)
     from categorydesk import preload
@@ -430,6 +554,9 @@ def main() -> None:
 
             httpx.post(f"http://127.0.0.1:{port}/api/reset", timeout=20)  # every scenario starts from the seeded state
             rec.clear()
+            sc.pop("task_id", None)
+            if sc.get("setup") == "po_confirm":
+                sc["task_id"] = setup_po_confirm()
             res = asyncio.run(run_scenario(f"ws://127.0.0.1:{port}/ws/call", sc))
             used = {x["name"] for t in res["turns"] for x in t["tools"]}
             missing = [t for t in sc["expect_tools"] if t not in used]
@@ -437,7 +564,9 @@ def main() -> None:
                 if not used & set(group):
                     missing.append("one of " + "/".join(group))
             extra = None
-            if sc.get("post") == "pitch":
+            if sc.get("post") == "supply":
+                extra = post_supply(res)
+            elif sc.get("post") == "pitch":
                 extra = post_pitch(f"http://127.0.0.1:{port}", res)
             elif sc.get("post") == "plan":
                 p = next((x["result"] for t in res["turns"] for x in t["tools"] if x["name"] == "growth_plan"), None)
@@ -448,16 +577,22 @@ def main() -> None:
             ctxt = rec[-1] if rec else ""
             items.append({"sc": sc, "res": res, "ctx": ctxt, "ground": ground(res, ctxt), "missing": missing, "extra": extra})
             print(f"{key}: tools {sorted(used)} missing {missing} close {res['close']}")
-            if SCENARIOS[key].get("round3"):
+            if SCENARIOS[key].get("round3") or SCENARIOS[key].get("round4"):
                 for line in analyze(sc, res, items[-1]["ground"]):
                     print("   ", line)
     finally:
         server.should_exit = True
     REPORT.parent.mkdir(exist_ok=True)
-    if round3:
+    if round4:
         old = REPORT.read_text(encoding="utf-8") if REPORT.exists() else ""
-        old = old.split("\n# Round 3")[0].rstrip() + "\n"
-        REPORT.write_text(old + "\n" + render_round3(items, model), encoding="utf-8")
+        old = old.split("\n# Round 4")[0].rstrip() + "\n"
+        REPORT.write_text(old + "\n" + render_round3(items, model, "Round 4"), encoding="utf-8")
+    elif round3:
+        old = REPORT.read_text(encoding="utf-8") if REPORT.exists() else ""
+        head, sep, tail = old.partition("\n# Round 4")  # keep a Round 4 section that follows Round 3
+        keep = (sep + tail) if sep else ""
+        head = head.split("\n# Round 3")[0].rstrip() + "\n"
+        REPORT.write_text(head + "\n" + render_round3(items, model).rstrip() + "\n" + keep, encoding="utf-8")
     else:
         REPORT.write_text(render(items, model), encoding="utf-8")
     print(f"wrote {REPORT}")

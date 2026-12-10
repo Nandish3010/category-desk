@@ -91,10 +91,17 @@ def _populate(st) -> None:
     from . import rel_seed
 
     rel_seed.populate(st)
+    from . import perf_seed
+
+    perf_seed.populate(st)
 
     from .growth.seed import seed_growth
 
     seed_growth(st)
+
+    from . import supply_seed
+
+    supply_seed.populate(st)  # replenishment + competitor prices (Round 4)
 
     from . import activity_seed
 
