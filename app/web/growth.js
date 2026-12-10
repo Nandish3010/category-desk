@@ -31,7 +31,7 @@
   /* ---------- plan ---------- */
   function renderPlan() {
     const b = body('gPlan'), p = G.plan;
-    if (!p || p.ok === false) { b.append(h('div', { class: 'empty' }, p && p.error ? p.error : 'No plan yet. Ask Compass: "Treats is down 12%, I have 5 lakh, what should we do?"')); return; }
+    if (!p || p.ok === false) { b.append(h('div', { class: 'empty' }, p && p.error ? p.error : 'No plan yet. Ask Compass for a growth plan: name a subcategory and a budget.')); return; }
     const s = p.situation || {}, e = p.expected || {};
     b.append(h('div', { class: 'gkpis' },
       h('div', { class: 'gkpi' }, h('b', {}, p.subcategory), h('span', {}, `${p.default ? 'default plan' : 'plan saved by Compass'} · ${p.horizon_weeks} weeks`)),
@@ -148,6 +148,10 @@
   async function refresh() {
     try {
       [G.plan, G.roi, G.ads, G.camp] = await Promise.all([get('/api/growth/plan'), get('/api/growth/roi'), get('/api/growth/adsales'), get('/api/growth/campaigns')]);
+      if (G.plan && G.plan.growth_data_loaded === false) {
+        ['gPlan', 'gRoi', 'gAds', 'gCamp'].forEach((id) => body(id).append(h('div', { class: 'empty' }, 'Growth data is not loaded for this category pack.')));
+        return;
+      }
       renderPlan(); renderRoi(); renderAds(); renderCamp();
     } catch (e) { toast('Could not load growth data: ' + e.message); }
   }

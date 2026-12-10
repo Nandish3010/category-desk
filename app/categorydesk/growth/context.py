@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import calc, prompts
+from . import NOT_LOADED_MESSAGE, GrowthDataNotLoaded, calc, prompts
 
 
 def category_snapshot(d: calc.Data, pending_approvals: int = 0, new_apps: list[str] | None = None) -> str:
@@ -77,7 +77,10 @@ def context_for(counterparty: dict, task: dict | None) -> str:
     from ..store import get_store
     from . import service
 
-    d = service.load()
+    try:
+        d = service.load()
+    except GrowthDataNotLoaded:
+        return NOT_LOADED_MESSAGE + " Tell the person this on the first turn, then offer what you can still do: category metrics, assortment gaps, brand applications and tasks for the team."
     if counterparty.get("kind") == "brand_marketing":
         brand = calc.resolve_brand(d, counterparty.get("org_id") or counterparty.get("id") or "")
         contact = (counterparty.get("name") or "").split("(")[-1].rstrip(")") or counterparty.get("name")

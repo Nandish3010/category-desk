@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .. import bus, clock, db, rules
+from ..packs import get_pack
 from ..store import Txn, get_store
 from ..tools.common import (
     announce,
@@ -23,7 +24,7 @@ from ..tools.common import (
     refuse,
     register_applier,
 )
-from . import calc
+from . import NOT_LOADED_MESSAGE, GrowthDataNotLoaded, calc
 from .calc import Data
 
 DEFAULT_SUBCATEGORY = "treats"
@@ -33,6 +34,8 @@ DEFAULT_SUBCATEGORY = "treats"
 
 
 def load(today: date | None = None) -> Data:
+    if not get_pack().growth_loaded:
+        raise GrowthDataNotLoaded(NOT_LOADED_MESSAGE)
     st = get_store()
     expire_holds()  # a hold nobody confirmed in 48 h is released before anything reads the slots
     gaps = []

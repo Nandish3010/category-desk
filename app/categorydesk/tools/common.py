@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .. import bus, db
+from ..growth import GrowthDataNotLoaded
 from ..session import CallContext
 from ..store import Txn, get_store
 
@@ -248,6 +249,8 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
             kwargs[p["name"]] = v
     try:
         result = spec.fn(ctx, **kwargs)
+    except GrowthDataNotLoaded as e:
+        result = {"ok": False, "growth_data_loaded": False, "error": str(e)}
     except TypeError as e:
         result = {"ok": False, "error": f"Bad arguments: {e}"}
     except Exception as e:  # tool bug must not kill the call
@@ -287,7 +290,7 @@ def recall_memory(ctx: CallContext, counterparty_id: str) -> dict[str, Any]:
 
 @tool()
 def end_call(ctx: CallContext, summary_hint: str = "") -> dict[str, Any]:
-    """End the call once the goal is done and the caller has nothing more. Say goodbye first.
+    """End the call. Every call must finish with this: after the promises are restated and goodbye is said, call it in that same turn. Never leave a call open.
 
     Args:
         summary_hint: One short sentence on what was achieved.

@@ -89,6 +89,7 @@ class Script:
         if not m:
             return ""
         self.asked_back = True
+        self.tool("share_insight", vendor=self.ctx.counterparty.get("org_id") or self.ctx.counterparty["id"])
         return f" Ek baat share karun: {m.group(1).strip()} Aap bhi bataiye, {a.group(1) if a else 'koi plan'}?"
 
     def learn(self, text: str) -> list[tuple[str, Any]]:

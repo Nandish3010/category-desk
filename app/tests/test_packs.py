@@ -125,3 +125,35 @@ def test_mock_compass_call_boots_with_each_pack(pack):
         assert drain_until(ws, "transcript")[-1]["role"] == "agent"
         say(ws, "ok bye")
         drain_until(ws, "call_ended")
+
+
+PET_WORDS = ("pet", "dog", "cat ", "cats", "puppy", "kitten", "treat", "kibble", "litter", "grooming", "pawpure", "munchkin", "whiskerly", "tailwag")
+
+
+def test_beauty_growth_says_not_loaded_and_never_talks_pets(monkeypatch):
+    """No beauty growth dataset yet: Compass's growth tools and context say so; nothing pet-related leaks in."""
+    from categorydesk import preload
+
+    monkeypatch.setenv("CATEGORY_PACK", "beauty")
+    seed.reset()
+    assert not S().find("g_skus") and not S().find("g_brands")
+    for name, args in (("growth_plan", {"subcategory": "skincare", "budget_inr": 500000}), ("product_push_candidates", {"subcategory": "skincare"}),
+                       ("asset_roi", {}), ("best_assets_for", {"brand": "Glowleaf"}), ("pick_brands_to_pitch", {}),
+                       ("find_customer_segments", {"target": "serum"}), ("marketability", {"target": "serum"})):  # fmt: skip
+        r = call("compass", name, **args)
+        assert r["ok"] is False and r["growth_data_loaded"] is False and "not loaded for this category pack" in r["error"], name
+        assert not any(w in str(r).lower() for w in PET_WORDS), name
+    ctx = preload.build("compass", S().get("counterparties", "MGR-01"), None)
+    si = agents.system_instruction("compass", {"name": "Priya", "kind": "manager", "id": "MGR-01"}, "", None, ctx)
+    assert "not loaded for this category pack" in si and "beauty and personal-care" in si
+    assert not any(w in si.lower() for w in PET_WORDS)
+    with TestClient(app) as c:
+        for path in ("plan", "roi", "adsales", "campaigns"):
+            j = c.get(f"/api/growth/{path}").json()
+            assert j["ok"] is False and j["growth_data_loaded"] is False
+
+
+def test_pet_care_growth_still_loaded(monkeypatch):
+    monkeypatch.setenv("CATEGORY_PACK", "pet_care")
+    seed.reset()
+    assert call("compass", "growth_plan", subcategory="treats", budget_inr=500000)["ok"]

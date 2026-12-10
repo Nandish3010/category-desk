@@ -135,7 +135,10 @@ def test_preload_picks_one_insight_and_asks_one_back():
     text = preload.build("beacon", cp, None, "CALL-P1")
     assert "Insight to share this call" in text and "grain-free" in text.lower()
     assert "ask them for one insight back" in text and "Whiskerly" not in text and "22% margin" not in text
-    assert S().find("insights", {"vendor_id": "V-PAW", "direction": "shared", "call_id": "CALL-P1"})
+    assert "share_insight" in text  # recorded as shared when the agent actually shares it, not at preload
+    assert not S().find("insights", {"vendor_id": "V-PAW", "direction": "shared", "call_id": "CALL-P1"})
+    ctx = make_ctx("beacon", "PAWPURE", "CALL-P1")
+    assert run_tool(ctx, "share_insight", {"vendor": "V-PAW"})["ok"]
     again = preload.build("beacon", cp, None, "CALL-P2")
     marker = "at a natural moment): "
     assert text.split(marker)[1][:40] != again.split(marker)[1][:40]

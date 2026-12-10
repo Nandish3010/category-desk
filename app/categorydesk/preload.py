@@ -121,8 +121,8 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
         pick = rel.pick_insight(vid, ops=st)
         tag = rel.ask_back_tag(vid, st)
         if pick:
-            rel.log_insight(vid, "shared", pick["tag"], pick["text"], pick["key"], call_id, st)
-            parts.append(f"Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): {pick['text']}")
+            parts.append(f"Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): {pick['text']} "
+                         "The moment you share it, call share_insight(vendor) once: that records it as shared.")
         parts.append(f"Then ask them for one insight back, naturally: {rel.TAG_ASKS[tag]}. When they answer, save it with log_vendor_insight (tag {tag}).")
         r = rel.readiness(vid, st)
         if r.get("ok") and r["propose_meeting"]:

@@ -67,8 +67,8 @@ SCENARIOS = {
             "By the way, would it help if our founder met your category head some time?",
             "Okay, thank you, bye.",
         ],
-        "expect_tools": ["end_call"],
-        "expect_any": [["log_promise", "set_doc_status", "update_doc", "mark_doc", "record_doc"], ["relationship_readiness", "relationship_profile"]],
+        "expect_tools": ["relationship_readiness", "end_call"],
+        "expect_any": [["log_promise", "set_doc_status", "update_doc", "mark_doc", "record_doc"]],
     },
     "c": {
         "title": "c. Compass pitch to PawPure marketing: spoken yes -> HELD -> deal-summary email -> confirm link -> booked",

@@ -9,10 +9,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import agents, bus, config, db, gate, memory, preload, seed
+from .growth import GrowthDataNotLoaded
 from .growth import service as growth_service
 from .growth.api import adsales_router
 from .growth.api import router as growth_router
@@ -35,6 +37,14 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Category Desk", lifespan=lifespan)
+
+
+@app.exception_handler(GrowthDataNotLoaded)
+async def _growth_not_loaded(request, exc):
+    """The active category pack has no growth dataset: the Growth tab shows a clear message instead of a 500."""
+    return JSONResponse({"ok": False, "growth_data_loaded": False, "error": str(exc)})
+
+
 app.include_router(growth_router)  # /api/growth/* (read-only, Growth tab)
 app.include_router(adsales_router)  # /api/adsales/confirm/{token}: the link in the deal-summary email
 app.include_router(telephony_router)  # /twilio/*, /exotel/stream (must precede the static mount)

@@ -19,7 +19,7 @@ def get_category_metrics(ctx: CallContext, subcategory: str = "") -> dict[str, A
     """Get weekly sales, growth and share for the category, per subcategory (latest four weeks).
 
     Args:
-        subcategory: Optional subcategory such as treats or grain_free_treats; empty returns all.
+        subcategory: Optional subcategory id from the category pack; empty returns all.
     """
     rows = get_store().find("category_metrics", {"subcategory": subcategory} if subcategory else None,
                             order_by=["subcategory", "week"])  # fmt: skip
@@ -130,7 +130,7 @@ def growth_plan(ctx: CallContext, subcategory: str, budget_inr: int, horizon_wee
     """Build a full growth plan for a subcategory: target, levers, SKUs to push, budget split by placement (by incremental ROAS), expected revenue and margin, risks and vendor asks. Call this first for any 'what should we do / I have X rupees' question.
 
     Args:
-        subcategory: treats, dry_food, litter or grooming.
+        subcategory: A subcategory id from the category pack (for example the one the manager names).
         budget_inr: Budget in rupees, for example 500000 for five lakh.
         horizon_weeks: Weeks the push runs; default 4.
     """
@@ -145,7 +145,7 @@ def product_push_candidates(ctx: CallContext, subcategory: str) -> dict[str, Any
     """Rank the SKUs worth pushing in a subcategory, each with a push score and reasons; SKUs with too little stock are listed as blocked.
 
     Args:
-        subcategory: treats, dry_food, litter or grooming.
+        subcategory: A subcategory id from the category pack (for example the one the manager names).
     """
     return service.push_candidates(subcategory)
 
@@ -255,7 +255,7 @@ def find_customer_segments(ctx: CallContext, target: str) -> dict[str, Any]:
     """Find the customer segments that fit a product, brand or subcategory, ranked, with size, best channel and preferred language.
 
     Args:
-        target: A SKU id or name, a brand name, or a subcategory such as treats.
+        target: A SKU id or name, a brand name, or a subcategory id.
     """
     return service.find_customer_segments(target)
 

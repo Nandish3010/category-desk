@@ -106,6 +106,7 @@ PACK = Pack(
     ids=IDS,
     demo=DEMO,
     rel_text=REL_TEXT,
+    growth_loaded=False,  # no beauty growth dataset yet (brands, SKUs, assets, customer segments); see tests/test_packs.py
     insight_examples={
         "launch": "Launching a bond-repair hair mask range in February.",
         "pricing": "Zinc oxide prices are up; they may ask for a price revision next quarter.",

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from datetime import date
 
+from ..packs import get_pack
 from . import calc, data
 
 
 def seed_growth(st, today: date | None = None) -> None:
+    if not get_pack().growth_loaded:
+        return  # this category pack has no growth dataset; the growth tools say so
     today = today or date.today()
     st.bulk_put("counterparties", [
         {"id": "PAWPURE-MKT", "name": "PawPure marketing manager (Aditi Nair)", "kind": "brand_marketing",

@@ -35,6 +35,7 @@ class Pack:
     demo: dict[str, Any]  # seed rows: counterparties, vendors, purchase_orders, applications, metrics, benchmarks
     rel_text: dict[str, str]  # category-specific wording in the relationship seed (notes, promises, signals, insights)
     insight_examples: dict[str, str] = field(default_factory=dict)  # one sample line per insight tag
+    growth_loaded: bool = True  # False: the pack has no growth dataset; Compass's growth tools say so instead of using another category's data
 
     def prompt_block(self) -> str:
         """Category paragraph added to every agent's system instruction."""

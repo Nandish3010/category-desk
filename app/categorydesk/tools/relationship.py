@@ -138,7 +138,7 @@ def log_vendor_insight(ctx: CallContext, vendor: str, tag: str, text: str) -> di
 
 @tool()
 def relationship_readiness(ctx: CallContext, vendor: str) -> dict[str, Any]:
-    """Check whether this relationship is ready for a step up (leadership meeting) or needs one to repair it. Python decides from the health score, growth, broken promises and disputes.
+    """Check whether this relationship is ready for a step up (leadership meeting) or needs one to repair it. Call this whenever a senior or leadership meeting comes up, before agreeing to anything. Python decides from the health score, growth, broken promises and disputes.
 
     Args:
         vendor: Vendor id, counterparty id or name.
@@ -156,7 +156,7 @@ def relationship_readiness(ctx: CallContext, vendor: str) -> dict[str, Any]:
 
 @tool(write=True)
 def propose_leadership_meeting(ctx: CallContext, vendor: str, purpose: str, slot: str, confirmed: bool = False) -> dict[str, Any]:
-    """Book a leadership meeting between the vendor's founder or sales head and our category head, at a slot the vendor contact agreed. Read the purpose and slot back and get a yes first.
+    """Book a leadership meeting between the vendor's founder or sales head and our category head, at a slot the vendor contact agreed. Call relationship_readiness first. Read the purpose and slot back and get a yes first. Never tell the caller a meeting is agreed unless this succeeded; if you cannot book it, say you will raise it with the category manager and log that as our promise.
 
     Args:
         vendor: Vendor id, counterparty id or name.
