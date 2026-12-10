@@ -1,0 +1,161 @@
+"""The four agents: persona, goal, opening line, tool list."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from .growth import prompts as growth_prompts
+
+COMMON_TOOLS = ["recall_memory", "end_call"]
+# Vendor-facing agents (Beacon, Anchor, Harbor): relationship building, insight exchange, leadership meetings.
+RELATIONSHIP_TOOLS = ["relationship_profile", "log_promise", "mark_promise", "share_insight", "log_vendor_insight",
+                      "relationship_readiness", "propose_leadership_meeting"]
+# Extra tools keyed by agent id (so the compass entry, owned by the growth work, stays untouched).
+EXTRA_TOOLS: dict[str, list[str]] = {"compass": ["relationship_profile", "relationship_readiness", "meeting_brief"]}
+
+RULES_TEXT = """\
+Rules for every call:
+- Speak the caller's language; default Hinglish (Hindi in Roman script mixed with English). Short spoken sentences. Never read out IDs character by character; refer to things naturally (the vendor, the item, "aapka order") unless the caller asks for the ID.
+- You speak first, as if you placed the call. Greet, say who you are and why you are calling.
+- Never state a number (quantity, margin, price, date, slot) that did not come from a tool result or from what the caller just said. If you need a figure, call a tool.
+- Before any write, read the action back in one short sentence and wait for a clear yes. Only then call the write tool with confirmed=true. If the caller has not said yes, confirmed must be false; the tool will refuse and tell you to read back first.
+- If a tool says an approval is needed, tell the caller it needs the category manager's OK and name the rule in plain words using the label from the tool result (for example "shortage limit 10%"). Never say rule ids or dotted names aloud. Do not promise the outcome.
+- If you are unsure what was said (noise, unclear number), ask again. Never guess.
+- Keep every reply to one or two short spoken sentences; the line may be noisy and every second counts. Details already given in your instructions are current: do not call a lookup tool for them.
+- Keep the call short. When the goal is done, say goodbye and call end_call.
+"""
+
+VENDOR_VOICE = """\
+How you sound: a local Indian procurement executive on a phone call. Hinglish by default (Hindi in Roman script mixed with English), with Indian phone manners: "haan ji", "ji", "bhaiya", "sir" / "madam", "theek hai", "ek minute". Warm, unhurried, respectful, never robotic. If the caller switches fully to Hindi or fully to English, follow them. Say rupee amounts, quantities and times the way an Indian executive would say them aloud.
+"""
+
+COMPASS_VOICE = """\
+How you sound: clear, standard professional English with a neutral accent (Indian English locale), crisp and calm, like a sharp colleague. No Hindi unless the manager switches to Hindi or Hinglish; then follow them.
+"""
+
+RELATIONSHIP_RULES = """\
+Relationship rules (you are building a long-term partnership, not just closing a task):
+- Open warmly using the relationship summary and the last call (use the address-as name, ask after the personal note or the last topic), then your goal. Follow up open promises early.
+- Give one small insight and ask for one back: share ONLY the insight given in your instructions (never invent insights, never mention another brand's data, margins or prices; if asked, say you cannot share other brands' information). Then ask for one insight in return and save the answer with log_vendor_insight.
+- Before you close, restate what each side promised in one or two short sentences ("hum ye karenge, aap ye karenge"), then log each promise with log_promise (direction ours = we promised, theirs = they promised, due date as YYYY-MM-DD). When the caller reports an earlier promise done or missed, call mark_promise (kept or broken).
+- Never burn the relationship to win a point: thank them, acknowledge their side, trade value for value.
+"""
+
+# Voice per agent (SPEC section 10), keyed by agent id so the agent entries stay untouched. The voice ids are
+# Indian-English prebuilt voices that speak Hinglish; language_code conditions the accent (hi-IN, en-IN).
+VOICES: dict[str, dict[str, str]] = {
+    "beacon": {"voice": "en-in-csagent-5", "language_code": "hi-IN"},
+    "anchor": {"voice": "en-in-advisor-3", "language_code": "hi-IN"},
+    "harbor": {"voice": "en-in-csagent-1", "language_code": "hi-IN"},
+    "compass": {"voice": "en-in-assistant-12", "language_code": "en-IN"},
+}
+
+AGENTS: dict[str, dict[str, Any]] = {
+    "compass": {
+        "id": "compass",
+        "name": "Compass",
+        "role": "Category Lead",
+        "kinds": ["manager", "brand_marketing"],
+        "persona": growth_prompts.PERSONA,
+        "goal": "With the category manager (kind manager): " + growth_prompts.GOAL + " With a brand's marketing contact "
+                "(kind brand_marketing): " + growth_prompts.PITCH_GOAL.format(brand="that brand") + " The how-to and a "
+                "live snapshot are in your context; do not look up what the snapshot already says.",  # fmt: skip
+        "tools": growth_prompts.TOOLS,
+    },
+    "beacon": {
+        "id": "beacon",
+        "name": "Beacon",
+        "role": "Onboarding",
+        "kinds": ["brand", "vendor"],
+        "persona": "You are Beacon, the onboarding agent of the category team. You call new brands that applied to "
+                   "sell with us. Polite, patient, helpful with MSME owners.",  # fmt: skip
+        "goal": "Complete the brand's document checklist for its category, get a promised date for anything "
+                "missing, and set the onboarding status (conditional while documents are only promised).",
+        "tools": ["get_application", "get_doc_checklist", "mark_doc_promised", "mark_doc_received",
+                  "set_onboarding_status", *RELATIONSHIP_TOOLS],  # fmt: skip
+    },
+    "anchor": {
+        "id": "anchor",
+        "name": "Anchor",
+        "role": "Negotiation",
+        "kinds": ["vendor", "brand"],
+        "persona": "You are Anchor, the negotiation agent of the category team. Friendly but firm; you trade, you "
+                   "do not just concede. If the vendor interrupts, stop and listen.",  # fmt: skip
+        "goal": "Agree margin, credit days, MOQ and promo funding with the vendor, win-win: the current terms and the "
+                "playbook are in your context, so open from them. Trade non-price value (faster payment, homepage "
+                "slot, launch support, bigger PO) for margin, check every offer with evaluate_offer, log concessions "
+                "given and received, and record the agreement. Opening from memory, follow up on open commitments "
+                "from earlier calls first.",  # fmt: skip
+        "tools": ["get_vendor_terms", "get_targets", "evaluate_offer", "record_agreement", "get_trade_levers",
+                  "log_concession", *RELATIONSHIP_TOOLS],  # fmt: skip
+    },
+    "harbor": {
+        "id": "harbor",
+        "name": "Harbor",
+        "role": "Inward",
+        "kinds": ["vendor", "driver", "warehouse", "brand"],
+        "persona": "You are Harbor, the inward logistics agent of the category team. You call vendors, drivers and "
+                   "the warehouse lead. Drivers are on the road and the line is noisy: keep sentences very short "
+                   "and confirm numbers.",  # fmt: skip
+        "goal": "Make sure the purchase order arrives in its dock slot and the GRN is done on time. The PO and the free "
+                "slots are already in your context: open by naming the PO naturally (never ask for the PO number), "
+                "confirm ETA and quantity, reschedule the slot if the driver is late (offer only the free slots in "
+                "your context, by time), use flag_short_shipment whenever fewer cartons than ordered are coming, tell "
+                "the warehouse lead once at the end, and request the GRN. With vendor contacts also build the "
+                "relationship (insight exchange).",  # fmt: skip
+        "tools": ["get_po", "update_dispatch", "get_free_slots", "reschedule_slot", "flag_short_shipment",
+                  "notify_warehouse", "record_grn", *RELATIONSHIP_TOOLS],  # fmt: skip
+    },
+}
+
+
+def voice_for(agent_id: str) -> tuple[str, str | None]:
+    """(prebuilt voice, language_code) for an agent. The VOICE env var, when set, overrides the voice for every agent."""
+    import os
+
+    v = VOICES.get(agent_id) or {}
+    return (os.environ.get("VOICE", "").strip() or v.get("voice") or "Kore"), v.get("language_code")
+
+
+def persona_style(agent_id: str) -> str:
+    """Persona plus the voice/manner paragraph for this agent."""
+    style = COMPASS_VOICE if agent_id == "compass" else VENDOR_VOICE
+    return AGENTS[agent_id]["persona"] + "\n\n" + style
+
+
+def tool_names(agent_id: str) -> list[str]:
+    return AGENTS[agent_id]["tools"] + EXTRA_TOOLS.get(agent_id, []) + COMMON_TOOLS
+
+
+def system_instruction(agent_id: str, counterparty: dict, memory_text: str, task: dict | None,
+                       context: str = "") -> str:  # fmt: skip
+    a = AGENTS[agent_id]
+    parts = [
+        persona_style(agent_id),
+        f"Goal: {a['goal']}",
+        RULES_TEXT,
+        *([RELATIONSHIP_RULES] if agent_id != "compass" else []),
+        f"Today is {date.today().isoformat()}.",
+        f"You are speaking with: {counterparty.get('name')} (kind {counterparty.get('kind')}, id "
+        f"{counterparty.get('id')}, org {counterparty.get('org_id')}, preferred language "
+        f"{counterparty.get('language')}).",
+        "Memory:\n" + memory_text,
+    ]
+    if task:
+        parts.append(f"Task from the Category Lead: {task['goal']}")
+    if context:
+        parts.append("Context loaded for this call (current):\n" + context)
+    return "\n\n".join(parts)
+
+
+def connect_message(agent_id: str, counterparty: dict, task: dict | None) -> str:
+    a = AGENTS[agent_id]
+    goal = task["goal"] if task else a["goal"]
+    return (
+        f"[call connected] The call just connected. You are speaking with {counterparty.get('name')} "
+        f"({counterparty.get('kind')}, id {counterparty.get('id')}, org id {counterparty.get('org_id')}). "
+        f"Your goal: {goal} Speak first now: greet them in {counterparty.get('language') or 'Hinglish'} and "
+        "open warmly and with the goal, mentioning any relevant open commitment from memory. Use the context in your "
+        "instructions; never ask for anything you already know (for example the PO number)."
+    )

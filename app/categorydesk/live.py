@@ -1,0 +1,201 @@
+"""One call: browser <-> Gemini Live bridge.
+
+Docs used (checked 2026-12-01; ai.google.dev pages redirect to aistudio.google.com):
+  https://ai.google.dev/gemini-api/docs/live          (-> https://aistudio.google.com/docs/live-api)
+  https://ai.google.dev/gemini-api/docs/live-tools    (-> https://aistudio.google.com/docs/live-api/tools)
+  https://ai.google.dev/gemini-api/docs/live-session  (-> https://aistudio.google.com/docs/live-api/session-management)
+SDK: client.aio.live.connect(model=, config=), session.send_realtime_input(audio=Blob),
+session.send_client_content(turns=, turn_complete=), session.receive(), session.send_tool_response(function_responses=[...]).
+Audio in: PCM16 16 kHz; audio out: PCM16 24 kHz.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+from google import genai
+from google.genai import types
+
+from . import agents, config
+from .session import CallContext, Transcriber, iter_client, safe_send_bytes
+from .tools import common
+
+SILENCE_MS = 500  # server VAD silence that ends the caller's turn (docs: 500-800 ms; default about 800)
+END_GRACE_S = 8.0  # after end_call, wait this long for the goodbye to finish
+
+
+def build_config(system_instruction: str, tool_names: list[str], voice: str | None = None,
+                 language_code: str | None = None) -> types.LiveConnectConfig:  # fmt: skip
+    voice = voice or config.get_settings().voice
+    decls = [types.FunctionDeclaration.model_validate(d) for d in common.declarations(tool_names)]
+    return types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        speech_config=types.SpeechConfig(
+            voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice)),
+            language_code=language_code or None,
+        ),
+        system_instruction=types.Content(parts=[types.Part(text=system_instruction)]),
+        tools=[types.Tool(function_declarations=decls)],
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        realtime_input_config=types.RealtimeInputConfig(
+            automatic_activity_detection=types.AutomaticActivityDetection(disabled=False, silence_duration_ms=SILENCE_MS),
+            activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
+        ),
+        context_window_compression=types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow()),
+        session_resumption=types.SessionResumptionConfig(),
+    )
+
+
+def _offset_s(v: Any) -> float | None:
+    """voice_activity.audio_offset arrives as '6.600s' (or a number)."""
+    try:
+        return float(str(v).rstrip("s"))
+    except (TypeError, ValueError):
+        return None
+
+
+class _Latency:
+    """End of the caller's last real speech -> first agent audio byte.
+
+    Audio turns: Gemini's ACTIVITY_END carries `audio_offset`, the position in our mic stream where the server's VAD
+    decided the caller had stopped, which includes SILENCE_MS of trailing silence; subtract it to get the end of speech.
+    That is mapped to our clock through the arrival time of the first mic frame (frames are real-time paced). Noise cannot
+    reset it, because only the server's speech/no-speech decision counts. Typed turns: the moment the text is sent.
+    """
+
+    def __init__(self) -> None:
+        self.t_first: float | None = None
+        self.end_wall: float | None = None
+        self.waiting = False
+
+    def mic_frame(self) -> None:
+        if self.t_first is None:
+            self.t_first = time.monotonic()
+
+    def typed_turn(self) -> None:
+        self.end_wall = time.monotonic()
+        self.waiting = True
+
+    def activity_end(self, offset_s: float | None) -> None:
+        now = time.monotonic()
+        if offset_s is None or self.t_first is None:
+            self.end_wall = now
+        else:
+            self.end_wall = min(now, self.t_first + offset_s - SILENCE_MS / 1000)
+        self.waiting = True
+
+    def first_audio(self) -> int | None:
+        if self.waiting and self.end_wall is not None:
+            self.waiting = False
+            return max(0, int((time.monotonic() - self.end_wall) * 1000))
+        return None
+
+
+async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) -> None:
+    settings = config.get_settings()
+    client = genai.Client(api_key=settings.api_key, http_options=types.HttpOptions(api_version="v1beta"))
+    voice, language_code = agents.voice_for(ctx.agent)
+    cfg = build_config(system_instruction, sorted(ctx.allowed_tools or []), voice, language_code)
+    tr = Transcriber(ctx)
+    lat = _Latency()
+    stop = asyncio.Event()
+    end_requested = asyncio.Event()
+    resume_handle: dict[str, str | None] = {"h": None}
+
+    async def send(msg: dict) -> None:
+        if ctx.send:
+            await ctx.send(msg)
+
+    async with client.aio.live.connect(model=settings.model_live, config=cfg) as session:
+
+        async def send_text(text: str) -> None:
+            try:
+                await session.send_client_content(
+                    turns=types.Content(role="user", parts=[types.Part(text=text)]), turn_complete=True
+                )
+            except Exception:
+                await session.send_realtime_input(text=text)
+
+        async def from_browser() -> None:
+            async for kind, data in iter_client(ws):
+                if kind == "audio":
+                    lat.mic_frame()
+                    await session.send_realtime_input(audio=types.Blob(data=data, mime_type="audio/pcm;rate=16000"))
+                elif kind == "text":
+                    lat.typed_turn()
+                    ctx.transcript.append({"role": "caller", "text": data})  # typed turn: not echoed back
+                    await send_text(data)
+                elif kind == "stop":
+                    break
+            stop.set()
+
+        async def handle_tool_call(tc: Any) -> None:
+            calls = list(tc.function_calls or [])
+            # run all calls of this round in parallel, off the event loop; answer Gemini first, tell the browser after
+            results = await asyncio.gather(*(asyncio.to_thread(common.run_tool, ctx, fc.name, dict(fc.args or {})) for fc in calls))
+            responses = [types.FunctionResponse(id=fc.id, name=fc.name, response={"result": r}) for fc, r in zip(calls, results, strict=True)]
+            await session.send_tool_response(function_responses=responses)
+            for fc, r in zip(calls, results, strict=True):
+                await send({"type": "tool", "name": fc.name, "args": dict(fc.args or {}), "result": r})
+            if ctx.ended:
+                end_requested.set()
+
+        async def from_gemini() -> None:
+            while not stop.is_set():
+                async for msg in session.receive():
+                    if msg.session_resumption_update and msg.session_resumption_update.new_handle:
+                        resume_handle["h"] = msg.session_resumption_update.new_handle
+                    if msg.tool_call:
+                        await handle_tool_call(msg.tool_call)
+                        continue
+                    if msg.voice_activity and msg.voice_activity.voice_activity_type == types.VoiceActivityType.ACTIVITY_END:
+                        lat.activity_end(_offset_s(msg.voice_activity.audio_offset))
+                    sc = msg.server_content
+                    if sc is None:
+                        continue
+                    if sc.interrupted:
+                        lat.waiting = False
+                        await tr.finish("agent")
+                        await send({"type": "interrupted"})
+                    if sc.input_transcription and sc.input_transcription.text:
+                        await tr.delta("caller", sc.input_transcription.text)
+                    if sc.model_turn:
+                        for part in sc.model_turn.parts or []:
+                            if part.inline_data and part.inline_data.data:
+                                await tr.finish("caller")
+                                ms = lat.first_audio()
+                                if ms is not None:
+                                    await send({"type": "latency", "ms": ms})
+                                await safe_send_bytes(ws, part.inline_data.data)
+                    if sc.output_transcription and sc.output_transcription.text:
+                        await tr.finish("caller")
+                        await tr.delta("agent", sc.output_transcription.text)
+                    if sc.generation_complete or sc.turn_complete:
+                        await tr.finish_all()
+                    if sc.turn_complete and end_requested.is_set():
+                        stop.set()
+                        return
+                else:
+                    await asyncio.sleep(0.01)  # receive() ends after each turn; loop for the next one
+
+        async def end_watchdog() -> None:
+            await end_requested.wait()
+            await asyncio.sleep(END_GRACE_S)
+            stop.set()
+
+        await send_text(opening)  # the agent speaks first
+        tasks = [asyncio.create_task(t()) for t in (from_browser, from_gemini, end_watchdog)]
+        stop_wait = asyncio.create_task(stop.wait())
+        try:
+            done, _ = await asyncio.wait([*tasks, stop_wait], return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t is not stop_wait and t.exception():
+                    raise t.exception()  # surfaces to main.py, which reports the error and still ends the call
+        finally:
+            for t in [*tasks, stop_wait]:
+                t.cancel()
+            await asyncio.gather(*tasks, stop_wait, return_exceptions=True)
+            await tr.finish_all()

@@ -1,0 +1,24 @@
+negotiation:
+  margin_target_pct: 28
+  margin_floor_pct: 25
+  max_credit_days: 30
+  moq_ceiling_units: 500
+  promo_funding_target_pct: 5
+inward:
+  short_shipment_tolerance_pct: 10
+  slot_minutes: 30
+onboarding:
+  mandatory_docs:
+    pet_food: [fssai_licence, gst_certificate, trademark_or_noc, product_lab_report]
+    default: [gst_certificate, trademark_or_noc]
+relationship:
+  no_competitor_data: true       # never share another brand's data, margins or prices (enforced in code)
+  min_category_peers: 3          # anonymised category averages need at least this many vendors
+  ready_for_leadership_score: 75 # health score at which a leadership meeting is worth proposing
+  needs_attention_score: 50      # below this, a leadership meeting is proposed to fix the relationship
+win_win:
+  levers:                        # non-price value Anchor can trade for margin (worth is margin points, advisory)
+    - {name: faster_payment, give: "pay in {pay_days} days instead of {credit_days}", worth_margin_pts: 1.0, pay_days: 21}
+    - {name: homepage_slot, give: "a homepage banner slot for one week", worth_margin_pts: 1.0}
+    - {name: launch_support, give: "launch support: sponsored search plus a WhatsApp push for the first two weeks", worth_margin_pts: 1.0}
+    - {name: bigger_po, give: "a bigger first PO (up to 20 percent more cartons)", worth_margin_pts: 0.5}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Category Desk console</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="dots"><i></i><i></i><i></i></div>
+  <h1>Category Desk</h1>
+  <nav class="viewtabs" id="viewTabs"><button data-view="console" class="active">Console</button><button data-view="growth">Growth</button></nav>
+  <span id="modeBadge" class="badge">mode: ...</span>
+  <span id="evStatus" class="evstatus" title="/ws/events connection"><i></i><span>events</span></span>
+  <span class="spacer"></span>
+  <button id="resetBtn" class="btn ghost-light">Reset demo</button>
+</header>
+
+<main class="cols">
+  <section class="panel" id="callPanel">
+    <h2>Live call: <span id="callTitle">pick an agent</span></h2>
+    <div id="agentPills" class="pills"></div>
+    <div class="row">
+      <label for="cpSelect" class="lbl">Counterparty</label>
+      <select id="cpSelect"></select>
+    </div>
+    <div class="row">
+      <button id="callBtn" class="btn primary wide">Call</button>
+    </div>
+    <div class="row status">
+      <button id="micBtn" class="mic" title="Click to mute / unmute" disabled>MIC</button>
+      <span id="micState" class="micstate">idle</span>
+      <span id="latChip" class="chip">latency: - ms</span>
+    </div>
+    <div id="transcript" class="transcript" aria-live="polite">
+      <div class="empty">Transcript appears here once the call starts.</div>
+    </div>
+    <form id="textForm" class="textform" autocomplete="off">
+      <input id="textInput" type="text" placeholder="Type a turn (testing without a mic)" disabled>
+      <button class="btn small" id="textSend" disabled>Send</button>
+    </form>
+    <div id="memoryCard" class="memory"></div>
+  </section>
+
+  <section class="panel" id="timelinePanel">
+    <h2>Action timeline <span id="tlCount" class="count"></span></h2>
+    <div id="timeline" class="scroll"></div>
+  </section>
+
+  <section class="panel" id="approvalsPanel">
+    <h2>Approvals inbox <span id="apCount" class="count"></span></h2>
+    <div id="approvals" class="scroll"></div>
+  </section>
+</main>
+
+<main class="growth" id="growthView" hidden></main>
+
+<footer class="bottom">
+  <nav class="tabs" id="tabs">
+    <button data-tab="pos" class="active">Purchase orders</button>
+    <button data-tab="terms">Deal terms</button>
+    <button data-tab="apps">Brand applications</button>
+    <button data-tab="slots">Dock slots</button>
+    <button data-tab="tasks">Tasks</button>
+    <button data-tab="rel">Relationships</button>
+  </nav>
+  <div id="bottomBody" class="bottombody"></div>
+</footer>
+
+<div id="toasts" class="toasts" role="status"></div>
+<script src="app.js"></script>
+<script src="growth.js"></script>
+<script src="relationships.js"></script>
+</body>
+</html>

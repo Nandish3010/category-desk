@@ -1,0 +1,298 @@
+"""Tool registry, event log, approvals, undo, and the common tools (recall_memory, end_call)."""
+
+from __future__ import annotations
+
+import inspect
+import re
+import typing
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from .. import bus, db
+from ..session import CallContext
+from ..store import Txn, get_store
+
+REFUSE = "read back and get a yes first"
+_TYPES = {str: "STRING", int: "INTEGER", float: "NUMBER", bool: "BOOLEAN"}
+
+
+@dataclass
+class ToolSpec:
+    name: str
+    fn: Callable
+    write: bool
+    description: str
+    params: list[dict[str, Any]] = field(default_factory=list)
+
+
+TOOLS: dict[str, ToolSpec] = {}
+APPLIERS: dict[str, Callable[[Txn, dict], tuple[dict, str]]] = {}
+
+
+def _parse_doc(fn: Callable) -> tuple[str, dict[str, str]]:
+    doc = inspect.getdoc(fn) or ""
+    head, _, args = doc.partition("Args:")
+    descs = {m.group(1): m.group(2).strip() for m in re.finditer(r"^\s*(\w+):\s*(.+)$", args, re.M)}
+    return " ".join(head.split()), descs
+
+
+def tool(write: bool = False):
+    def deco(fn: Callable) -> Callable:
+        desc, pdesc = _parse_doc(fn)
+        hints = typing.get_type_hints(fn)
+        params = []
+        for i, (pname, p) in enumerate(inspect.signature(fn).parameters.items()):
+            if i == 0:
+                continue  # ctx
+            params.append({
+                "name": pname,
+                "type": _TYPES.get(hints.get(pname, str), "STRING"),
+                "description": pdesc.get(pname, pname),
+                "required": p.default is inspect.Parameter.empty,
+            })  # fmt: skip
+        TOOLS[fn.__name__] = ToolSpec(fn.__name__, fn, write, desc, params)
+        return fn
+
+    return deco
+
+
+def register_applier(kind: str):
+    def deco(fn):
+        APPLIERS[kind] = fn
+        return fn
+
+    return deco
+
+
+def declarations(names: list[str]) -> list[dict[str, Any]]:
+    """Function declarations (google-genai FunctionDeclaration dicts) for the named tools."""
+    out = []
+    for n in names:
+        s = TOOLS[n]
+        decl: dict[str, Any] = {"name": s.name, "description": s.description}
+        if s.params:
+            decl["parameters"] = {
+                "type": "OBJECT",
+                "properties": {p["name"]: {"type": p["type"], "description": p["description"]} for p in s.params},
+                "required": [p["name"] for p in s.params if p["required"]],
+            }
+        out.append(decl)
+    return out
+
+
+def refuse() -> dict[str, Any]:
+    return {"ok": False, "error": REFUSE}
+
+
+# ---------------- events ----------------
+
+
+def event_row(r: dict) -> dict:
+    return {
+        "id": r["id"], "ts": r["ts"], "call_id": r["call_id"], "agent": r["agent"], "type": r["type"],
+        "title": r["title"], "payload": db.jloads(r["payload"], {}) or {}, "undo": db.jloads(r["undo"]) or None,
+        "undone": bool(r["undone"]),
+    }  # fmt: skip
+
+
+def announce(msg: dict) -> None:
+    """Broadcast to /ws/events. With STORE=firestore, event and approval messages come back through the
+    Firestore snapshot listeners (so every instance delivers them once); state_changed stays local."""
+    if get_store().remote_bus and msg.get("type") in ("event", "approval"):
+        return
+    bus.publish(msg)
+
+
+def relay(kind: str, row: dict) -> None:
+    """Snapshot-listener callback (STORE=firestore): a change made by any instance -> this instance's /ws/events clients."""
+    if kind == "event":
+        bus.publish({"type": "event", "event": event_row(row)})
+    else:
+        bus.publish({"type": "approval", "approval": approval_row(row)})
+    bus.publish({"type": "state_changed"})
+
+
+def log_event(call_id: str | None, agent: str | None, type_: str, title: str, payload: dict | None = None,
+              undo: dict | None = None) -> dict:  # fmt: skip
+    ts = db.now()
+    eid = get_store().insert_event({"ts": ts, "call_id": call_id, "agent": agent, "type": type_, "title": title,
+                                    "payload": payload or {}, "undo": undo or None, "undone": 0})  # fmt: skip
+    row = {"id": eid, "ts": ts, "call_id": call_id, "agent": agent, "type": type_, "title": title,
+           "payload": payload or {}, "undo": undo, "undone": False}  # fmt: skip
+    announce({"type": "event", "event": row})
+    return row
+
+
+def approval_row(r: dict) -> dict:
+    return {**r, "payload": db.jloads(r["payload"], {}) or {}}
+
+
+def create_approval(ctx: CallContext | None, kind: str, agent: str, payload: dict, check: dict, summary: str) -> dict:
+    aid = db.new_id("APR")
+    payload = {**payload, "check": check, "summary": summary}
+    call_id = ctx.call_id if ctx else None
+    st = get_store()
+    st.put("approvals", {"id": aid, "kind": kind, "agent": agent, "call_id": call_id, "payload": payload,
+                         "rule": check["rule"], "status": "pending", "note": "", "ts": db.now()})  # fmt: skip
+    row = approval_row(st.get("approvals", aid))
+    if ctx:
+        ctx.approval_ids.append(aid)
+    announce({"type": "approval", "approval": row})
+    return row
+
+
+def approval_result(row: dict, check: dict) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "approval_required": True,
+        "approval_id": row["id"],
+        "rule": check["rule"],
+        "label": check["label"],
+        "message": f"{check['message']} This needs the category manager's OK ({check['label']}); "
+        "tell the caller it has been sent for approval, naming the rule in plain words.",
+        "_event_type": "approval",
+    }
+
+
+def decide_approval_row(approval_id: str, decision: str, note: str = "", overrides: dict | None = None,
+                        ctx: CallContext | None = None) -> dict[str, Any]:  # fmt: skip
+    if decision not in ("approve", "reject"):
+        return {"ok": False, "error": "decision must be approve or reject"}
+    st = get_store()
+    call_id = ctx.call_id if ctx else None
+    agent = ctx.agent if ctx else None
+
+    def run(t: Txn) -> dict[str, Any]:
+        ap = t.get("approvals", approval_id)
+        if not ap:
+            return {"ok": False, "error": f"No approval {approval_id}"}
+        if ap["status"] != "pending":
+            return {"ok": False, "error": f"Approval {approval_id} is already {ap['status']}"}
+        payload = db.jloads(ap["payload"], {})
+        if decision == "reject":
+            t.update("approvals", approval_id, {"status": "rejected", "note": note})
+            return {"ok": True, "ap": ap, "payload": payload, "undo": None, "title": None}
+        if overrides:
+            payload["args"] = {**payload.get("args", {}), **overrides}
+        applier = APPLIERS.get(ap["kind"])
+        if not applier:
+            return {"ok": False, "error": f"No handler for approval kind {ap['kind']}"}
+        undo, title = applier(t, payload.get("args", {}))
+        t.update("approvals", approval_id, {"status": "approved", "note": note, "payload": payload})
+        return {"ok": True, "ap": ap, "payload": payload, "undo": undo, "title": title}
+
+    res = st.transaction(run)
+    if not res["ok"]:
+        return res
+    ap, payload, undo, title = res["ap"], res["payload"], res["undo"], res["title"]
+    if decision == "reject":
+        log_event(call_id, agent or ap["agent"], "approval", f"Approval {approval_id} rejected ({ap['rule']})",
+                  {"approval_id": approval_id, "decision": "reject", "note": note})  # fmt: skip
+    else:
+        log_event(call_id, agent or ap["agent"], "write", f"{title} (approval {approval_id} approved)",
+                  {"approval_id": approval_id, "decision": "approve", "note": note, "args": payload.get("args")}, undo)  # fmt: skip
+    row = approval_row(st.get("approvals", approval_id))
+    announce({"type": "approval", "approval": row})
+    bus.publish({"type": "state_changed"})
+    return {"ok": True, "approval": row, "applied": title}
+
+
+def undo_event(event_id: int) -> dict[str, Any]:
+    st = get_store()
+
+    def run(t: Txn) -> dict[str, Any]:
+        ev = t.get("events", event_id)
+        if not ev:
+            return {"ok": False, "error": "No such event"}
+        undo = db.jloads(ev["undo"])
+        if not undo:
+            return {"ok": False, "error": "This event cannot be undone"}
+        if ev["undone"]:
+            return {"ok": False, "error": "Already undone"}
+        t.apply_undo(undo)
+        t.update("events", event_id, {"undone": 1})
+        return {"ok": True, "ev": ev}
+
+    res = st.transaction(run)
+    if not res["ok"]:
+        return res
+    ev = res["ev"]
+    row = event_row(st.get("events", event_id))
+    announce({"type": "event", "event": row})
+    log_event(ev["call_id"], ev["agent"], "undo", f"Undid: {ev['title']}", {"event_id": event_id})
+    bus.publish({"type": "state_changed"})
+    return {"ok": True, "event": row}
+
+
+# ---------------- tool runner ----------------
+
+
+def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[str, Any]:
+    args = dict(args or {})
+    spec = TOOLS.get(name)
+    if spec is None or (ctx.allowed_tools is not None and name not in ctx.allowed_tools):
+        result: dict[str, Any] = {"ok": False, "error": f"Unknown tool {name}"}
+        ctx.tool_calls.append({"name": name, "args": args, "result": result})
+        return result
+    kwargs = {}
+    hints = typing.get_type_hints(spec.fn)
+    for p in spec.params:
+        if p["name"] in args and args[p["name"]] is not None:
+            v = args[p["name"]]
+            t = hints.get(p["name"], str)
+            if t is int and isinstance(v, float):
+                v = int(v)
+            elif t is bool and isinstance(v, str):
+                v = v.strip().lower() in ("true", "yes", "1")
+            kwargs[p["name"]] = v
+    try:
+        result = spec.fn(ctx, **kwargs)
+    except TypeError as e:
+        result = {"ok": False, "error": f"Bad arguments: {e}"}
+    except Exception as e:  # tool bug must not kill the call
+        result = {"ok": False, "error": f"Tool failed: {e}"}
+    undo = result.pop("_undo", None)
+    title = result.pop("_title", None) or _default_title(name, kwargs)
+    etype = result.pop("_event_type", None) or ("write" if undo else "tool")
+    payload = {"args": kwargs, "result": result}
+    log_event(ctx.call_id, ctx.agent, etype, title, payload, undo)
+    if etype in ("write", "approval") or spec.write:
+        bus.publish({"type": "state_changed"})
+    ctx.tool_calls.append({"name": name, "args": kwargs, "result": result})
+    return result
+
+
+def _default_title(name: str, kwargs: dict) -> str:
+    key = next((str(v) for k, v in kwargs.items() if k not in ("confirmed", "note") and v not in (None, "")), "")
+    return f"{name} {key}".strip()
+
+
+# ---------------- common tools ----------------
+
+
+@tool()
+def recall_memory(ctx: CallContext, counterparty_id: str) -> dict[str, Any]:
+    """Recall what was discussed in earlier calls with this counterparty (recent entries and open commitments).
+
+    Args:
+        counterparty_id: Counterparty id such as DRV-07 or PAWPURE.
+    """
+    from .. import memory
+
+    mem = memory.load(counterparty_id)
+    return {"ok": True, "counterparty_id": counterparty_id, "entries": mem["entries"],
+            "open_commitments": mem["open_commitments"]}  # fmt: skip
+
+
+@tool()
+def end_call(ctx: CallContext, summary_hint: str = "") -> dict[str, Any]:
+    """End the call once the goal is done and the caller has nothing more. Say goodbye first.
+
+    Args:
+        summary_hint: One short sentence on what was achieved.
+    """
+    ctx.ended = True
+    ctx.end_summary = summary_hint
+    return {"ok": True, "message": "Call will end after your goodbye."}
+

@@ -1,0 +1,168 @@
+# Category Desk: AI category team on Gemini Live
+
+Working spec, 2026-12-01. Built from scratch in this folder; designed to merge into CategoryOS later. All data synthetic.
+
+## 1. What the hackathon actually asks for, and when
+
+| Date (IST) | Phase | What we hand in |
+|---|---|---|
+| **Thu 3 Dec, 11:59 PM** | Idea Submission | Track choice, 4 text answers (max 1024 chars each), a deck PDF on the **official template**, max 5 MB |
+| Fri 4 Dec | Top teams announced | Shortlist from idea evaluation (an **AI evaluation score** is used) |
+| (likely 4–6 Dec) | Prototype submission | Working prototype + demo (details not yet published; watch Announcements) |
+| 7–13 Dec | Prototype evaluation | |
+| 15 Dec | Top teams | |
+| 18–19 Dec | Finale | |
+
+Consequence: **by 3 Dec we need a sharp idea + deck, not a working app.** But the prototype window after the shortlist is only ~2–3 days, so the build starts now, in parallel, and the deck uses real screenshots from it if ready.
+
+Official template: https://docs.google.com/presentation/d/11t36O4Rk9FCKSBir6NKc_iDv-tQIrtX3YuQYqInm1Ow (from the Submissions page). Resources tab is empty.
+
+**Track: Voice-Driven Agentic Workflow Automation (Track 2).** Multi-agent, multi-step, exceptions, human approval, workflow visibility: that is Track 2's scoring list almost word for word.
+
+## 2. The product in one line
+
+An **AI category team** that does the category manager's phone work in Hinglish: it reviews growth with the manager, onboards new brands, negotiates with vendors and makes sure goods actually land in the warehouse, with Python enforcing the rules and the manager approving anything outside them.
+
+### Who and where
+- **Category manager** at an Indian e-commerce / quick-commerce / retail chain, on the move, phone in hand.
+- **Vendors and brand owners** (often MSMEs, more comfortable in Hindi/Hinglish/Tamil).
+- **Delivery drivers** (on the road, noisy) and **warehouse inward teams** (dock floor, noisy).
+
+### The friction
+- A category manager spends a large part of the day on calls and WhatsApp follow-ups: chasing dispatch, re-booking dock slots, chasing GRNs, haggling terms, chasing missing brand documents.
+- These conversations are in Hinglish, happen in noise, and their outcomes are typed into systems late or never → missed slots, late GRNs, stock-outs, margin leakage, slow onboarding.
+
+## 3. The team (agents)
+
+All agents share one engine; each is a **playbook**: persona + goal + tools + rules.
+
+| Agent | Talks to | Goal | Key tools | Rules (enforced in Python) | Goes to the manager when |
+|---|---|---|---|---|---|
+| **Compass** — Category Lead (orchestrator) | Category manager | Growth review, priorities, approvals, delegation | `get_category_metrics`, `find_assortment_gaps`, `list_brand_applications`, `create_task`, `list_approvals`, `decide_approval` | Only cites numbers returned by tools | (it *is* the manager's interface) |
+| **Beacon** — Onboarding | New brand | Complete document checklist, collect basics, go / no-go | `get_application`, `get_doc_checklist`, `mark_doc_promised`, `set_onboarding_status` | Mandatory docs per category (e.g. FSSAI licence for food/treats) | Brand can't supply a mandatory doc |
+| **Anchor** — Negotiation | Vendor | Hit target margin / MOQ / payment terms / promo funding | `get_vendor_terms`, `get_targets`, `evaluate_offer`, `record_agreement` | Floor margin, max credit days, MOQ ceiling from the playbook | Offer below floor or outside limits |
+| **Harbor** — Inward | Vendor, driver, warehouse lead | PO arrives in its slot, GRN done on time | `get_po`, `update_dispatch`, `get_free_slots`, `reschedule_slot`, `flag_short_shipment`, `notify_warehouse`, `record_grn` | Short-shipment tolerance (e.g. >10% needs approval), slot capacity | Short shipment over tolerance, no slot available |
+
+**Handoff:** the Lead creates a task in a shared task table; the target agent's session starts from that task. Every tool call writes an event to a timeline table.
+
+**Relationship memory (all agents):**
+- One memory record per counterparty (vendor, brand, driver, warehouse lead), shared across agents.
+- At call end, Gemini writes a structured entry: commitments and promises (with due dates), agreed terms and past offers, open issues, preferences (language, best time to call), tone. Stored in a `memories` table with the call id.
+- At call start, the agent loads that counterparty's recent entries + open promises into its instructions, and opens with the relevant one ("Pichli baar aapne Friday tak FSSAI bola tha, mil gaya?").
+- Overdue promises surface to Compass as follow-up tasks.
+- Within a single long call, Live API session resumption / context compression keeps the thread; across calls, the memory table does.
+- Numbers recalled from memory (past margin, past offer) are re-read from the deals table, not from the summary text.
+
+**Trust rules (all agents):**
+- Read back every action that changes data, get a spoken yes, then execute.
+- Numbers come from tools, never from the model's memory (CategoryOS principle: models talk, Python decides).
+- Low-confidence understanding (noise, unclear) → ask again, never guess.
+- Every write is undoable from the screen.
+
+## 4. The demo story (one thread through all four agents)
+
+1. **Growth review (Lead ↔ manager):** "Treats category 12% neeche hai, kya karein?" → Lead pulls metrics, spots a grain-free treats gap, and notes that a new brand, *PawPure*, applied last week. Manager: "Onboard karo." → task created.
+2. **Onboarding (agent ↔ PawPure):** checklist call; FSSAI licence missing; brand promises it by Friday → doc marked promised, status "Conditional".
+3. **Negotiation (Anchor ↔ PawPure):** agent opens from memory of the onboarding call ("Pichli baar aapne Friday tak FSSAI bola tha, mil gaya?"); vendor opens at 22% margin; target 28%, floor 25%. Vendor **interrupts** mid-pitch. Agent trades: 26% + 5% promo funding for the launch month. 26% ≥ floor, so it is within limits, but credit days asked (45) exceed max (30) → **approval** to the manager by voice; manager approves 30 + early-payment discount. Agreement recorded.
+4. **Inward (agent ↔ driver, warehouse):** PO raised. Driver on a noisy road: "bhaiya traffic hai, 11 baje tak" → agent finds a free slot at 11:30, reads it back, reschedules. Driver mentions 80 cartons, not 100 → 20% short, over tolerance → approval. Warehouse lead told of the new slot and quantity, GRN requested.
+5. **Screen:** timeline of every agent, tool call, approval and status change; latency per turn; transcripts.
+
+Required demo elements covered: two-way live voice ✔ interruption ✔ Hinglish ✔ background noise ✔ real backend actions (mocked DB) ✔ multi-step workflow ✔ exception handling ✔ human-in-the-loop ✔ visible latency ✔ action view ✔.
+
+## 5. Tech stack
+
+- **Voice + reasoning:** Gemini Live API, native-audio model (exact model ID checked in AI Studio on the day), function calling for all tools, server-side voice activity detection for barge-in.
+- **Agents:** Google ADK (`LlmAgent` per playbook, live runner), Python 3.12, `uv`.
+- **Backend:** FastAPI + WebSocket (browser mic ↔ backend ↔ Gemini Live; API key never in the browser). SQLite with seeded synthetic data.
+- **Frontend:** one Next.js (or plain Vite/React) page: call panel (agent picker, mic, live transcript, latency), timeline, approvals inbox, PO / brand / deal cards.
+- **Calls** happen in the browser; humans play vendor/driver/warehouse. Phone (Exotel/Twilio) is roadmap.
+- **Deploy:** Cloud Run (one service) if the prototype phase requires a URL.
+- **Later:** Firestore, Cloud Tasks, telephony, CategoryOS merge.
+
+## 6. Data (synthetic)
+
+- `category_metrics`: treats subcategory sales by week, share, gaps.
+- `brand_applications`: PawPure + 2 others, documents provided/missing.
+- `playbook.yaml`: margin target/floor, max credit days, MOQ ceiling, short-shipment tolerance, mandatory docs per category.
+- `vendors`, `purchase_orders`, `dock_slots`, `tasks`, `approvals`, `events`.
+
+## 7. Build plan
+
+Execution delegated to smaller models; this session plans and reviews.
+
+| Step | What | Done when |
+|---|---|---|
+| B0 | Get a Gemini API key (AI Studio) into `.env`; verify the Live native-audio model ID and pricing | A 5-line script holds a spoken Hinglish exchange |
+| B1 | Repo skeleton, SQLite schema + seed, playbook.yaml, tool functions + tests | `make test` passes, no network |
+| B2 | Live engine: WebSocket bridge, one agent, function calling, read-back-then-act, event logging, latency | Talk to the Inward agent in the browser; a reschedule hits the DB |
+| B3 | Remaining three playbooks + handoff tasks + approvals | Full demo story runs end to end |
+| B4 | Screen polish: timeline, approvals inbox, cards | Demo is readable by a judge without narration |
+| B5 | Record demo video, screenshots for deck | |
+
+Order of priority if time runs out: Inward → Negotiation → Lead → Onboarding.
+
+## 8. Idea-phase deliverables (due 3 Dec)
+
+- Text answers: `submission/answers.md` (each ≤ 1024 chars).
+- Deck: official template, PDF ≤ 5 MB, ~10 slides: problem, users & setting, solution (team of agents), demo story, architecture, Gemini usage, trust & safety, impact & unit economics, roadmap, team.
+
+## 9. Open decisions
+
+1. Gemini API key: existing AI Studio key, or create one (free tier first)?
+2. Team: solo or with teammates (Team Formation is open till 3 Dec)?
+3. Impact numbers: use public / estimated figures, or your own experience from category work (stronger, if you can share approximate ones)?
+
+## 10. Prototype additions (decided 2026-12-10)
+
+### Voices
+- **Procurement agents (Beacon, Anchor, Harbor)** sound like a local Indian procurement executive: Hinglish by default, Indian accent, Indian phone manners ("haan ji", "bhaiya", "sir"), switch fully to Hindi or English if the caller does. Live config: `language_code` hi-IN, Indian-accented style in the system instruction, a distinct prebuilt voice per agent so they sound like three different people.
+- **Compass** talks to the category manager in clear, standard professional English (en-IN locale, neutral accent, no Hindi unless the manager switches).
+
+### Relationship-building with vendors (Beacon, Anchor, Harbor)
+- Each vendor/brand has a **relationship profile**: contact person and how they like to be addressed, language, best time to call, personal notes they shared (festival, family, a new warehouse), open promises both ways, history of deals and concessions, and a **relationship health score** computed in Python from on-time dispatch %, fill rate, GRN delays, payment disputes, promises kept and call sentiment trend.
+- Calls open warmly using that context and the last call ("Pichli baar aap Diwali stock ki baat kar rahe the, kaisa gaya?"), close by restating what each side promised, and follow up on promises.
+- Negotiation is **win-win**: Anchor trades non-price value (faster payment, homepage slot, launch support, bigger PO) for margin, and never burns the relationship to win a point. Concessions given and received are logged.
+- Console: relationship card per counterparty (health score with its drivers, open promises, last 3 interactions).
+
+### Compass as a growth strategist
+Compass must make good growth plans, know which platform assets work and their ROI per brand, decide which products to push, and judge how marketable a product or brand is. Python computes every number; Gemini reasons and explains.
+- **Data (synthetic pet category):** platform assets (homepage banner, category-page banner, sponsored search listing, push notification, WhatsApp broadcast, email, app pop-up, influencer post, free sampling in orders, combo/bundle placement) with cost model; brand × asset campaign history (spend, impressions, clicks, orders, revenue, incremental revenue vs baseline); SKU metrics (sales trend, margin, rating, review count, repeat rate, search demand, stock cover, price index vs competitors, content quality score, returns).
+- **Tools:** `asset_roi(brand?, asset?)` (ROAS and incremental ROAS, CAC, payback), `best_assets_for(brand)`, `product_push_candidates(subcategory)` (scored list with reasons), `marketability(sku|brand)` (score from demand, margin, rating, repeat, content, price competitiveness, stock, with each driver shown), `growth_plan(subcategory, budget_inr, horizon_weeks)` (target, levers, which SKUs/brands to push on which assets, budget split by incremental ROAS, expected revenue and margin impact, risks, vendor asks to hand to Anchor), `create_task` to hand vendor asks to Anchor/Beacon.
+- **Console:** a Growth tab showing the plan Compass built (budget split, push list with marketability scores, asset ROI table per brand).
+- Demo moment: manager asks "Treats 12% neeche hai, is mahine ₹5 lakh hai, kya karein?" in English or Hinglish; Compass answers in English with a plan: push 3 SKUs, on the 2 assets with the best incremental ROAS for those brands, ask PawPure for promo funding (task to Anchor), expected impact.
+
+### Compass is the category's salesperson (decided 2026-12-10)
+Compass sells in two directions, online, never in person. Python picks targets and computes every number; Gemini pitches and writes.
+
+**1. Sells platform assets to brands (retail media sales).**
+- Knows the asset inventory (slots, dates, reach, price), what is still unsold this month, and each brand's past ROI per asset.
+- Picks which brands to pitch: high marketability, headroom in the category, good past ROI, unspent co-marketing budget, a launch or festive moment coming.
+- Builds a package per brand (e.g. sponsored search 2 weeks + category banner Diwali week + WhatsApp broadcast to a matched segment), with expected reach, orders, ROAS from that brand's own history and the category's benchmarks.
+- **Pitches by voice call** to the brand's marketing manager in professional English (switching to Hinglish if they do): leads with their own numbers, handles objections ("ROI kam tha last time" → shows incremental not raw ROAS, offers a smaller test), negotiates package size and price within rate-card floors (Python), books the slots on a spoken yes (read back first), sends a proposal summary. Discounts below the rate-card floor go to the manager for approval.
+- Tools: `asset_inventory(month)`, `brand_ad_history(brand)`, `pick_brands_to_pitch()`, `build_asset_package(brand, budget_inr)`, `quote_package(package)`, `book_assets(package, confirmed)`.
+
+**2. Sells products to the right customers online.**
+- Finds the right customers from synthetic purchase data: pet type and life stage, breed size, last purchase and repurchase cycle, categories bought, price sensitivity, channel engagement (WhatsApp/push/email opens).
+- Matches products to segments (e.g. dog parents who bought chicken treats 25–35 days ago and never tried grain-free → PawPure grain-free treats, first-order combo).
+- Writes the message per segment and channel (WhatsApp, push, email, in-app), in English or Hinglish as each segment prefers, with the offer within margin rules.
+- Estimates segment size, expected conversion and revenue (Python, from past campaign response rates), "sends" it (simulated send, logged), and later reports results vs prediction.
+- Tools: `find_customer_segments(product|brand)`, `segment_profile(segment)`, `recommend_products_for(segment)`, `draft_campaign(segment, product, channel)`, `forecast_campaign(campaign)`, `launch_campaign(campaign, confirmed)`, `campaign_results(campaign)`.
+
+**How it ties into the demo story:** Compass's growth plan for treats → sells PawPure a launch package (sponsored search + WhatsApp to the matched segment) on a voice call → launches the customer campaign to "chicken-treat repeat buyers, no grain-free yet" → Anchor gets the promo-funding ask → Harbor makes sure the stock lands before the campaign goes live.
+
+**Console:** Growth tab gets two panes: Ad sales (inventory sold vs unsold, pipeline of brand pitches, booked revenue) and Customer campaigns (segments, message previews per channel, forecast vs actual).
+
+### Relationship building: insight exchange and escalation to leadership (decided 2026-12-10)
+Vendor-facing agents (Beacon, Anchor, Harbor) treat every call as a chance to deepen the relationship, not just close a task.
+
+**Give a small insight, get one back.**
+- Each call the agent shares one useful, non-confidential insight from platform data, chosen by Python so it is true and safe to share: e.g. "Aapke 1 kg pack ki search 30% badhi hai is mahine", "Bangalore mein aapka repeat rate category average se upar hai", "Customers reviews mein packaging ki tareef kar rahe hain". Rules: only the vendor's own numbers or anonymised category trends; never another brand's data, margins or prices (playbook rule `no_competitor_data`).
+- And asks for one back, naturally: upcoming launches, price changes, capacity or raw-material issues, festive plans, what they see at competitors/offline, their own targets. Answers are saved as **vendor insights** (tagged: launch, pricing, supply risk, festive, competition, target) and surface to Compass for growth plans.
+
+**Plan bigger meetings with their senior management.**
+- The agent spots when a relationship is ready for a step up (high health score, growing business, a joint opportunity such as an exclusive launch or annual plan) or needs one (repeated issues).
+- It proposes a **leadership meeting** (vendor founder/sales head with our category head), gets the vendor contact to agree a slot, and logs it.
+- It prepares a **meeting brief** for our manager: the vendor's business with us (growth, fill rate, ROI on assets), what they've told us (insights), what we want (margin, exclusivity, funding), what they want, and **how to impress them**: the 3 numbers that show the partnership is working for them, a joint growth proposal with the upside in their terms, recognition of what they did well, and pitfalls to avoid. Python assembles the numbers; Gemini writes the brief.
+- Tools: `share_insight(vendor)`, `log_vendor_insight(vendor, tag, text)`, `relationship_readiness(vendor)`, `propose_leadership_meeting(vendor, purpose, slot, confirmed)`, `meeting_brief(vendor)`.
+
+**Console:** relationship card adds "insights shared / received" and "next leadership meeting" with a link to the brief.

@@ -1,0 +1,13 @@
+.venv
+data/*.db
+data/*.db-*
+.env*
+.git
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+tests
+scripts
+Makefile
+.main.py.orig
