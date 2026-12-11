@@ -28,10 +28,11 @@ MANAGER_ONLY = {
     "get_category_metrics", "find_assortment_gaps", "list_brand_applications", "growth_plan", "product_push_candidates",
     "pick_brands_to_pitch", "asset_inventory", "marketability", "find_customer_segments", "segment_profile",
     "recommend_products_for", "draft_campaign", "forecast_campaign", "launch_campaign", "campaign_results",
+    "cross_category_links", "cross_sell_play", "propose_cross_sell_play",
 }
 COMMON = {"recall_memory", "end_call"}
 # Compass on a call with a brand's marketing contact (ad sales): only their own brand's pitch tools.
-BRAND_MARKETING_TOOLS = {"asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package", "quote_package", "book_assets",
+BRAND_MARKETING_TOOLS = {"asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package", "quote_package", "book_assets", "cross_sell_pitch",
                          "log_promise", "relationship_profile", "relationship_readiness", "get_vendor_scorecard"} | COMMON
 # Compass on a performance-review call with a vendor/brand contact.
 VENDOR_REVIEW_TOOLS = {"get_vendor_scorecard", "relationship_profile", "relationship_readiness", "log_promise", "mark_promise",
@@ -40,7 +41,7 @@ WAREHOUSE_ONLY = {"record_grn"}  # the goods-received note is the warehouse lead
 
 # Manager writes that must be backed by a spoken yes on a live call too (vendor calls already are, see grounding.py).
 STRICT_MANAGER_WRITES = {"decide_approval", "create_task", "draft_po", "submit_po", "propose_price_change", "request_leadership_meeting",
-                         "launch_campaign"}
+                         "launch_campaign", "propose_cross_sell_play"}
 
 # (low, high) inclusive; qty_dispatched / qty_actual / qty_received are range-checked against the PO's own quantity inside the tools; -1 is accepted as "not discussed" where the tool documents it.
 RANGES: dict[str, tuple[float, float]] = {
@@ -145,16 +146,16 @@ def _check_ownership(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] |
     for arg in ("vendor", "counterparty", "counterparty_id"):
         if kwargs.get(arg) not in (None, "") and _foreign_vendor(ctx, str(kwargs[arg])):
             return _deny("that is another brand's data (rule no_competitor_data). Only this vendor's own data can be used on this call", "relationship.no_competitor_data")
-    if kwargs.get("brand") not in (None, "") and name not in ("asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package"):
+    if kwargs.get("brand") not in (None, "") and name not in ("asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package", "cross_sell_pitch"):
         if _foreign_vendor(ctx, str(kwargs["brand"])):
             return _deny("that is another brand's data (rule no_competitor_data)", "relationship.no_competitor_data")
     if kind == "brand_marketing":
         own = _own_brand(ctx)
         if not own:
             return _deny("no brand is linked to this contact", "access.ownership")
-        if name in ("asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package"):
+        if name in ("asset_roi", "best_assets_for", "brand_ad_history", "build_asset_package", "cross_sell_pitch"):
             asked = str(kwargs.get("brand") or "").strip().lower()
-            if not asked and name == "asset_roi":
+            if not asked and name in ("asset_roi", "cross_sell_pitch"):
                 kwargs["brand"] = own["name"]  # never the all-brands table
             elif asked not in (own["name"].lower(), own["id"].lower(), (own.get("vendor_id") or "").lower()):
                 return _deny("that is another brand's data (rule no_competitor_data)", "relationship.no_competitor_data")
@@ -239,9 +240,14 @@ def _check_stored_text(name: str, kwargs: dict[str, Any]) -> dict[str, Any] | No
 # ---------------- the entry point ----------------
 
 
+BRAND_ONLY = {"quote_package", "book_assets"}  # ad-slot quotes and holds exist only for the brand's own marketing contact, never the manager's call
+
+
 def tool_allowed(ctx, name: str) -> bool:
     """Role gate (no arguments): may this call's counterparty ever reach this tool?"""
     kind = _kind(ctx)
+    if name in BRAND_ONLY and kind != "brand_marketing":
+        return False
     if kind not in UNTRUSTED_KINDS:
         return True
     if name in MANAGER_ONLY:

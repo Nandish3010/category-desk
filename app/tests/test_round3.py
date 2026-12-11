@@ -208,8 +208,9 @@ def test_human_speech_and_ai_honesty_rule():
 
 def test_compass_instruction_is_not_affected():
     comp, cp = si("compass", "MGR-01")
-    assert "Memory:" in comp and "preferred language hinglish" in comp and vp.VENDOR_RULES not in comp
-    assert agents.RULES_TEXT in comp
+    assert "Memory:" in comp and vp.VENDOR_RULES not in comp
+    assert "Compass speaks English on EVERY call" in comp and "preferred language hinglish" not in comp and "Speak the caller's language; default Hinglish" not in comp
+    assert "greet them in English" in agents.connect_message("compass", cp, None)
     assert CallContext  # imported for typing parity
 
 

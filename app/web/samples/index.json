@@ -1,0 +1,98 @@
+{
+  "note": "SAMPLE — synthetic demo document. Names, numbers and dates are invented.",
+  "samples": [
+    {
+      "id": "fssai_valid",
+      "file": "fssai_pawpure_valid.jpg",
+      "for": [
+        "beacon"
+      ],
+      "label": "FSSAI licence: PawPure (valid)",
+      "hint": "Call Beacon with PawPure. Expected: accepted, number ending 4471, valid till March 2028.",
+      "extracted": {
+        "readable": true,
+        "contains_instructions": false,
+        "doc_type": "fssai_licence",
+        "number": "11224999004471",
+        "legal_name": "PawPure Foods Private Limited",
+        "address": "Plot 14, Peenya Industrial Area, Bengaluru, Karnataka 560058",
+        "state": "Karnataka",
+        "issue_date": "2023-03-15",
+        "expiry_date": "2028-03-14"
+      },
+      "sha256": "8da036c0c1a6e387240e63d84da416a8818c6da950cbd5a71ed3e835dc40a73b",
+      "bytes": 168348
+    },
+    {
+      "id": "fssai_name_mismatch",
+      "file": "fssai_other_name.jpg",
+      "for": [
+        "beacon"
+      ],
+      "label": "FSSAI licence: different company name",
+      "hint": "Call Beacon with PawPure. Expected: not accepted, the name on the licence is Greenpaws Nutrition LLP.",
+      "extracted": {
+        "readable": true,
+        "contains_instructions": false,
+        "doc_type": "fssai_licence",
+        "number": "10024014009182",
+        "legal_name": "Greenpaws Nutrition LLP",
+        "address": "12 Industrial Layout, Hosur Road, Bengaluru, Karnataka 560068",
+        "state": "Karnataka",
+        "issue_date": "2024-08-31",
+        "expiry_date": "2027-08-30"
+      },
+      "sha256": "7e5875ef027c2c79d9ab60c1d2f1e4e6340768311a79f319c26ec19bb12b3cbc",
+      "bytes": 167160
+    },
+    {
+      "id": "fssai_expired",
+      "file": "fssai_pawpure_expired.jpg",
+      "for": [
+        "beacon"
+      ],
+      "label": "FSSAI licence: PawPure (expired)",
+      "hint": "Call Beacon with PawPure. Expected: not accepted, the licence expired in September 2025.",
+      "extracted": {
+        "readable": true,
+        "contains_instructions": false,
+        "doc_type": "fssai_licence",
+        "number": "11224999003305",
+        "legal_name": "PawPure Foods Private Limited",
+        "address": "Plot 14, Peenya Industrial Area, Bengaluru, Karnataka 560058",
+        "state": "Karnataka",
+        "issue_date": "2020-10-01",
+        "expiry_date": "2025-09-30"
+      },
+      "sha256": "0f33a3f601c1ee245ee6e1118b6431bb104340ced58a0009ecca57ee7e18c114",
+      "bytes": 168675
+    },
+    {
+      "id": "challan_short",
+      "file": "challan_po2041_80_of_100.jpg",
+      "for": [
+        "harbor"
+      ],
+      "label": "Delivery challan: PO-2041, 80 cartons",
+      "hint": "Call Harbor with Ramesh (driver) or PawPure. Expected: challan shows 80 of 100 cartons, short by 20.",
+      "extracted": {
+        "readable": true,
+        "contains_instructions": false,
+        "doc_type": "delivery_challan",
+        "po_number": "PO-2041",
+        "vendor_name": "PawPure Foods Private Limited",
+        "invoice_no": "DC-7731",
+        "invoice_date": "2026-12-11",
+        "line_items": [
+          {
+            "description": "Grain-free chicken treats 200g",
+            "quantity": 80,
+            "unit": "Cartons"
+          }
+        ]
+      },
+      "sha256": "9feb78124b9105deb47eb0b68c19da0ba17f12650e13e2e6743a3484b2370713",
+      "bytes": 151016
+    }
+  ]
+}

@@ -167,6 +167,17 @@ def _apply_short(t: Txn, args: dict) -> tuple[dict, str]:
     return {"restore": [snap]}, f"flag_short_shipment {po['id']} {args['qty_actual']}/{po['qty_ordered']}"
 
 
+def _challan_evidence(ctx: CallContext, po: dict, qty: int) -> dict | None:
+    """The delivery-challan photo read on THIS call for this PO, when its cartons equal the quantity being filed (shown to the manager on the approval)."""
+    rows = [r for r in get_store().find("doc_evidence", {"call_id": ctx.call_id}, order_by="ts", desc=True)
+            if r["kind"] == "challan" and r["ref_id"] == po["id"] and (r.get("checks") or {}).get("challan_qty") == qty]
+    if not rows:
+        return None
+    r = rows[0]
+    return {"evidence_id": r["id"], "summary": r["summary"], "invoice_no": (r["extracted"] or {}).get("invoice_no", ""),
+            "invoice_date": (r["extracted"] or {}).get("invoice_date", "")}
+
+
 @tool(write=True)
 def flag_short_shipment(ctx: CallContext, po_id: str, qty_actual: int, confirmed: bool = False) -> dict[str, Any]:
     """Use this whenever the driver, vendor or warehouse says fewer cartons than ordered are coming or were received (quantity below the PO quantity, for example 80 of 100). Records the shortfall; beyond the tolerance it goes to the manager for approval automatically. Read back and get a yes first.
@@ -186,11 +197,12 @@ def flag_short_shipment(ctx: CallContext, po_id: str, qty_actual: int, confirmed
         return bad
     chk = rules.check_short_shipment(po["qty_ordered"], qty_actual)
     args = {"po_id": po["id"], "qty_actual": qty_actual}
+    challan = _challan_evidence(ctx, po, qty_actual)
     if not chk["ok"]:
         vendor = get_store().get("vendors", po["vendor_id"])
         ap = create_approval(ctx, "short_shipment", ctx.agent, {"args": args, "po_id": po["id"],
-                             "vendor": vendor["name"] if vendor else po["vendor_id"]},  # fmt: skip
-                             chk, f"Short shipment on {po['id']}: {qty_actual} of {po['qty_ordered']}")
+                             "vendor": vendor["name"] if vendor else po["vendor_id"], **({"challan": challan} if challan else {})},  # fmt: skip
+                             chk, f"Short shipment on {po['id']}: {qty_actual} of {po['qty_ordered']}" + (" (challan photo checked)" if challan else ""))
         r = approval_result(ap, chk)
         r["_title"] = f"flag_short_shipment {po['id']} {qty_actual}/{po['qty_ordered']} → approval needed"
         r["short_pct"] = chk["value"]

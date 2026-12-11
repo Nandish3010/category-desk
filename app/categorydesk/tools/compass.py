@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .. import db
-from ..growth import service
+from ..growth import cross, service
 from ..session import CallContext
 from ..store import get_store
 from . import common
@@ -211,15 +211,16 @@ def pick_brands_to_pitch(ctx: CallContext) -> dict[str, Any]:
 
 
 @tool()
-def build_asset_package(ctx: CallContext, brand: str, budget_inr: int = 0, smaller_test: bool = False) -> dict[str, Any]:
+def build_asset_package(ctx: CallContext, brand: str, budget_inr: int = 0, smaller_test: bool = False, placement: str = "") -> dict[str, Any]:
     """Build an ad package for a brand from its best incremental-ROAS assets and real unsold slots within a budget, with expected reach, orders, ROAS, and a ready answer if they say ROI was low. Returns a package id.
 
     Args:
         brand: Brand name, for example PawPure.
         budget_inr: The budget the brand said it can spend, in rupees; the package is fitted inside it. Leave out (0) only if they named none.
         smaller_test: True to build a small single-asset test instead (use when the brand doubts the ROI).
+        placement: Optional. Limit the package to one placement, for example bundle (the combo / bundle slot at checkout) for a cross-category pitch. Leave out for the best mix.
     """
-    r = service.build_asset_package(brand, int(budget_inr or 0), bool(smaller_test))
+    r = service.build_asset_package(brand, int(budget_inr or 0), bool(smaller_test), placement or "")
     if r.get("ok"):
         r["_title"] = f"build_asset_package {r['brand']} {r['opening_price_text']} ({len(r['items'])} slots)"
     return r
@@ -323,3 +324,55 @@ def campaign_results(ctx: CallContext, campaign: str) -> dict[str, Any]:
         campaign: Campaign id from draft_campaign.
     """
     return service.campaign_results(campaign)
+
+
+# ---------------- cross-category growth (maths in growth/crosscat.py, store layer in growth/cross.py) ----------------
+
+
+@tool()
+def cross_category_links(ctx: CallContext, subcategory: str = "", direction: str = "", limit: int = 5) -> dict[str, Any]:
+    """Rank the cross-category links from order history: which categories' buyers also buy which others within 14 days, with confidence, lift, typical gap in days, how many have not bought yet and the revenue opportunity. Use it for 'where can treats grow from food buyers?' or 'what do dry food buyers also buy?'.
+
+    Args:
+        subcategory: Optional subcategory id or name to look at (for example treats or dry food); empty ranks every link.
+        direction: With a subcategory: 'to' for links INTO it (where it can grow from), 'from' for links out of it (what its buyers also buy); empty for either.
+        limit: How many links to return; default 5.
+    """
+    return cross.cross_category_links(subcategory, direction, int(limit or 5))
+
+
+@tool()
+def cross_sell_play(ctx: CallContext, from_subcategory: str, to_subcategory: str, play: str = "") -> dict[str, Any]:
+    """Get the plays for one cross-category link (for example dry food buyers -> treats): a checkout bundle slot sold to the brand, a campaign to the buyers who have not tried it, or a joint deal handed to Anchor. Returns the recommended play with Python's numbers and the exact next tool calls.
+
+    Args:
+        from_subcategory: The subcategory the customers already buy, for example dry_food.
+        to_subcategory: The subcategory to grow, for example treats.
+        play: Optional: bundle_slot, campaign or joint_deal; empty for the recommended one.
+    """
+    return cross.cross_sell_play(from_subcategory, to_subcategory, play)
+
+
+@tool(write=True)
+def propose_cross_sell_play(ctx: CallContext, from_subcategory: str, to_subcategory: str, play: str = "", confirmed: bool = False) -> dict[str, Any]:
+    """File a cross-category play for the category manager's approval in the Command center (nothing is created until it is approved; the same play is never filed twice). Read the link and the play back and get a clear yes first.
+
+    Args:
+        from_subcategory: The subcategory the customers already buy, for example dry_food.
+        to_subcategory: The subcategory to grow, for example treats.
+        play: bundle_slot, campaign or joint_deal; empty for the recommended one.
+        confirmed: True only after the manager said a clear yes to the read-back.
+    """
+    if not confirmed:
+        return {"ok": False, "error": "Read the link and the play back to the manager and wait for a clear yes, then call again with confirmed=true. Nothing was filed."}
+    return cross.propose_play_by_name(from_subcategory, to_subcategory, play)
+
+
+@tool()
+def cross_sell_pitch(ctx: CallContext, brand: str = "") -> dict[str, Any]:
+    """For a brand pitch: how this brand's own shoppers (or all platform shoppers, anonymised) buy across categories within 14 days, for example '38% of your dry food shoppers also buy treats within 14 days'. Numbers only, no prices. In a brand pitch call it FIRST, before build_asset_package, and speak one of its numbers before offering the checkout bundle slot.
+
+    Args:
+        brand: Brand name, for example PawPure.
+    """
+    return cross.cross_sell_pitch(brand)

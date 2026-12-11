@@ -12,13 +12,15 @@ from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlsplit
 
+import anyio
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import agents, bus, config, db, gate, guard, memory, preload, seed
+from . import active_calls, agents, bus, config, db, gate, guard, memory, preload, redact, seed
+from .docs_api import router as docs_router
 from .growth import GrowthDataNotLoaded
 from .growth import service as growth_service
 from .growth.api import adsales_router
@@ -73,6 +75,7 @@ app.include_router(growth_router)  # /api/growth/* (read-only, Growth tab)
 app.include_router(adsales_router)  # /api/adsales/confirm/{token}: the link in the deal-summary email
 app.include_router(overview_router)  # /api/overview: manager command center
 app.include_router(supply_router)  # /api/supply: replenishment and price-gap panel (Growth tab)
+app.include_router(docs_router)  # /api/calls/{call_id}/document: Gemini reads a document photo during a Beacon or Harbor call
 app.include_router(telephony_router)  # /twilio/*, /exotel/stream (must precede the static mount)
 
 
@@ -91,8 +94,8 @@ def _runner():
 
 
 @app.get("/api/state")
-def api_state():
-    return {**build_state(), "passcode_required": gate.required()}
+def api_state(full: bool = Depends(redact.full_access)):
+    return redact.view({**build_state(), "passcode_required": gate.required()}, full)  # no passcode: rule limits and floors are redacted
 
 
 @app.get("/api/health")
@@ -163,22 +166,23 @@ def api_reset():
 
 
 @app.get("/api/relationships")
-def api_relationships():
+def api_relationships(full: bool = Depends(redact.full_access)):
     """Relationship card data for every counterparty except the manager."""
     from . import relationships
 
     st = get_store()
-    return [relationships.profile(c["id"], st) for c in st.find("counterparties", order_by="id") if c["kind"] in ("vendor", "brand", "driver", "warehouse")]
+    return redact.view([relationships.profile(c["id"], st) for c in st.find("counterparties", order_by="id")
+                        if c["kind"] in ("vendor", "brand", "driver", "warehouse")], full)  # fmt: skip
 
 
 @app.get("/api/relationships/{counterparty_id}")
-def api_relationship(counterparty_id: str):
+def api_relationship(counterparty_id: str, full: bool = Depends(redact.full_access)):
     from . import relationships
 
     p = relationships.profile(counterparty_id)
     if not p:
         raise HTTPException(status_code=404, detail="No such counterparty")
-    return p
+    return redact.view(p, full)
 
 
 @app.get("/api/meetings/{meeting_id}/brief")
@@ -232,12 +236,34 @@ async def ws_events(ws: WebSocket):
         return
     await ws.accept()
     q = bus.subscribe()
+    full = not gate.required()  # a browser cannot send headers on a WebSocket: the console sends {"type":"auth","passcode":...} after connecting
+
+    async def reader(scope: anyio.CancelScope) -> None:
+        nonlocal full
+        try:
+            while True:
+                raw = await ws.receive_text()  # raises WebSocketDisconnect when the client leaves
+                try:
+                    m = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(m, dict) and m.get("type") == "auth" and isinstance(m.get("passcode"), str) and not full:
+                    full = gate.attempt(m["passcode"], gate.client_ip(ws)) == "ok"
+        except (WebSocketDisconnect, RuntimeError):
+            scope.cancel()
+
+    async def writer(scope: anyio.CancelScope) -> None:
+        try:
+            while True:
+                msg = await q.get()
+                await ws.send_json(redact.view(msg, full))
+        except (WebSocketDisconnect, RuntimeError):
+            scope.cancel()
+
     try:
-        while True:
-            msg = await q.get()
-            await ws.send_json(msg)
-    except (WebSocketDisconnect, RuntimeError):
-        pass
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(reader, tg.cancel_scope)
+            tg.start_soon(writer, tg.cancel_scope)
     finally:
         bus.unsubscribe(q)
 
@@ -337,6 +363,7 @@ async def ws_call(ws: WebSocket):
     started = time.monotonic()
     prior_status = task["status"] if task else None
     entry = None
+    active_calls.register(ctx)  # the document-photo endpoint finds the running call here
     try:
         mem = await asyncio.to_thread(memory.load, cp["id"])
         await asyncio.to_thread(st.put, "calls", {"id": call_id, "agent": agent_id, "counterparty_id": cp["id"],
@@ -362,6 +389,7 @@ async def ws_call(ws: WebSocket):
         log.exception("call %s failed", call_id)
         await send({"type": "error", "message": "The call hit an error on the server and was ended."})
     finally:
+        active_calls.unregister(call_id)
         try:
             entry = await asyncio.shield(memory.write_entry(ctx, ctx.transcript))
         except Exception:  # noqa: BLE001

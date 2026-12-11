@@ -53,6 +53,10 @@ from .perf_schema import COLUMNS_P  # noqa: E402
 
 COLUMNS.update(COLUMNS_P)
 
+from .doc_schema import COLUMNS_D, JSON_D  # noqa: E402
+
+COLUMNS.update(COLUMNS_D)
+
 PKS: dict[str, list[str]] = {
     "terms": ["vendor_id"],
     "category_metrics": ["subcategory", "week"],
@@ -70,6 +74,7 @@ JSON_COLS: dict[str, set[str]] = {
 }
 JSON_COLS.update(JSON_G)
 JSON_COLS.update(JSON_S)
+JSON_COLS.update(JSON_D)
 # Tables wiped by clear() (usage and call leases survive a demo reset so /api/reset cannot be used to dodge the daily cap).
 RESET_TABLES = [t for t in COLUMNS if t not in ("usage", "call_leases")]
 

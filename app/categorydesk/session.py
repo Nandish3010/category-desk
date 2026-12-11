@@ -27,6 +27,11 @@ class CallContext:
     agreement_recorded: bool = False  # Anchor: record_agreement succeeded on this call (the closing recap exists only then)
     require_evidence: bool = False  # live vendor calls: a write must be backed by the caller's own words (see grounding.py)
     pending: dict[str, str] = field(default_factory=lambda: {"caller": "", "agent": ""})  # transcript text of the turn in progress
+    # Document photos (docs_api.py): inject(notice) puts a console notice into the running model session (live.py / mock_live.py set it);
+    # doc_uploads counts this call's uploads against MAX_DOC_UPLOADS_PER_CALL; doc_lock serialises them.
+    inject: Callable[[dict[str, str]], Awaitable[None]] | None = None
+    doc_uploads: int = 0
+    doc_lock: Any = None
 
 
 def make_ctx(agent: str = "harbor", counterparty_id: str = "DRV-07", call_id: str = "CALL-TEST") -> CallContext:

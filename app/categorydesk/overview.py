@@ -10,9 +10,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from . import clock, readcache, relationships, rules
+from . import clock, readcache, redact, relationships, rules
 from .agents import AGENTS
 from .growth import GrowthDataNotLoaded
 from .growth.calc import inr
@@ -757,7 +757,11 @@ def build_overview() -> dict[str, Any]:
     return out
 
 
-@router.get("/api/overview")
 @readcache.cached("overview")
-def overview() -> dict[str, Any]:
+def _overview() -> dict[str, Any]:
     return build_overview()
+
+
+@router.get("/api/overview")
+def overview(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    return redact.view(_overview(), full)  # no passcode: approval rows say within / outside policy instead of the floor

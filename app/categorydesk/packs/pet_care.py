@@ -123,7 +123,8 @@ PACK = Pack(
     retailer="an Indian pet-care e-commerce retailer",
     customer_noun="pet parents",
     subcategories={"treats": "Treats", "dry_food": "Dry food", "wet_food": "Wet food", "litter": "Litter",
-                   "grain_free_treats": "Grain-free treats", "accessories": "Accessories"},  # fmt: skip
+                   "grain_free_treats": "Grain-free treats", "accessories": "Accessories",
+                   "grooming": "Grooming", "tick_flea": "Tick & flea"},  # fmt: skip
     sku_attributes=("pet_type", "flavour", "grain_free"),
     customer_attributes={"pet_type": "Pet type (dog, cat)", "life_stage": "Life stage (puppy, adult, senior)",
                          "breed_size": "Breed size"},  # fmt: skip

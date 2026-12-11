@@ -172,6 +172,12 @@ async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, e
             except Exception:
                 await session.send_realtime_input(text=text)
 
+        async def inject(notice: dict[str, str]) -> None:
+            """A document photo was read during the call (docs_api.py): tell the running session the result so the agent says it aloud."""
+            await send_text(notice["text"])
+
+        ctx.inject = inject
+
         async def from_browser() -> None:
             async for kind, data in iter_client(ws):
                 if kind == "audio":
@@ -262,4 +268,5 @@ async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, e
             for t in [*tasks, stop_wait]:
                 t.cancel()
             await asyncio.gather(*tasks, stop_wait, return_exceptions=True)
+            ctx.inject = None
             await tr.finish_all()

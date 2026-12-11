@@ -27,6 +27,14 @@ def _app(ident: str, ops: Ops | None = None) -> dict | None:
     return row
 
 
+def application_for(cp: dict) -> dict | None:
+    """The onboarding application of this call's counterparty (by brand name or id), or None."""
+    for a in get_store().find("brand_applications"):
+        if a["brand"].lower() in (cp.get("name") or "").lower() or a["id"] == cp.get("id"):
+            return _app(a["id"])
+    return None
+
+
 @tool()
 def get_application(ctx: CallContext, application: str) -> dict[str, Any]:
     """Get a brand's onboarding application: category, status and document states.
@@ -60,21 +68,29 @@ def get_doc_checklist(ctx: CallContext, application: str) -> dict[str, Any]:
             "_title": f"get_doc_checklist {a['brand']}"}  # fmt: skip
 
 
-def _set_doc(ctx: CallContext, application: str, doc: str, value: str, title: str) -> dict[str, Any]:
+def _set_doc(ctx: CallContext, application: str, doc: str, value: str, title: str, evidence: dict | None = None) -> dict[str, Any]:
     a = _app(application)
     if not a:
         return {"ok": False, "error": f"No application {application}"}
     if doc not in rules.mandatory_docs(a["category"]) and doc not in a["docs"]:
         return {"ok": False, "error": f"{doc} is not a document for this category"}
 
-    def run(t: Txn) -> dict | None:
-        snap = t.snapshot("brand_applications", a["id"])
+    def run(t: Txn) -> list[dict | None]:
+        snaps = [t.snapshot("brand_applications", a["id"])]
+        if evidence:
+            snaps.append(t.snapshot("doc_evidence", evidence["id"]))
         t.update("brand_applications", a["id"], {"docs": {**a["docs"], doc: value}})
-        return snap
+        if evidence:
+            t.update("doc_evidence", evidence["id"], {"status": "recorded"})
+        return snaps
 
-    snap = get_store().transaction(run)
-    return {"ok": True, "brand": a["brand"], "doc": doc, "value": value, "_undo": {"restore": [snap]},
-            "_title": f"{title} {a['brand']} {doc}" + (f" ({value})" if value != "received" else "")}  # fmt: skip
+    snaps = get_store().transaction(run)
+    out: dict[str, Any] = {"ok": True, "brand": a["brand"], "doc": doc, "value": value, "_undo": {"restore": [x for x in snaps if x]},
+                           "_title": f"{title} {a['brand']} {doc}" + (f" ({value})" if value != "received" else "")}  # fmt: skip
+    if evidence:
+        out["evidence"] = {"evidence_id": evidence["id"], "summary": evidence["summary"], "extracted": evidence["extracted"]}
+        out["_title"] += f" (verified from the uploaded photo: number ending {evidence['extracted'].get('number_last4', '')})"
+    return out
 
 
 @tool(write=True)
@@ -94,7 +110,7 @@ def mark_doc_promised(ctx: CallContext, application: str, doc: str, due_date: st
 
 @tool(write=True)
 def mark_doc_received(ctx: CallContext, application: str, doc: str, confirmed: bool = False) -> dict[str, Any]:
-    """Record that a document has been received.
+    """Record that a document has been received. If the caller uploaded a photo of it on this call, the system's check of that photo decides (a document that failed the check cannot be recorded as received).
 
     Args:
         application: Application id or brand name.
@@ -103,7 +119,17 @@ def mark_doc_received(ctx: CallContext, application: str, doc: str, confirmed: b
     """
     if not confirmed:
         return refuse()
-    return _set_doc(ctx, application, doc, "received", "mark_doc_received")
+    a = _app(application)
+    if not a:
+        return {"ok": False, "error": f"No application {application}"}
+    rows = [r for r in get_store().find("doc_evidence", {"call_id": ctx.call_id}, order_by="ts", desc=True)
+            if r["kind"] == "brand_doc" and r["ref_id"] == a["id"] and r["doc"] == doc]
+    ev = next((r for r in rows if r["status"] in ("verified", "recorded")), None)
+    if rows and ev is None:  # a photo exists and it did not pass: the caller's word cannot replace it
+        return {"ok": False, "error": f"The photo uploaded on this call did not pass the check ({rows[0]['summary']}). Do not record this document as "
+                                      "received. Explain what is wrong, ask for the correct or current document, or get a promised date.",
+                "photo_check": rows[0]["checks"]}  # fmt: skip
+    return _set_doc(ctx, application, doc, "received", "mark_doc_received", evidence=ev)
 
 
 @tool()

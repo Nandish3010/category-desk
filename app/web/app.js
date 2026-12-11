@@ -352,6 +352,7 @@ function renderTimeline() {
         isSample(ev) ? sampleTag() : null,
         h('button', { class: 'linkbtn', onclick: () => { toggle('e' + ev.id); renderTimeline(); } }, open ? 'hide payload' : 'payload'),
         canUndo ? h('button', { class: 'btn small danger', onclick: (e) => undo(ev, e.target) }, 'Undo') : null),
+      ev.type === 'document' && window.CDDocs ? window.CDDocs.timelineExtra(ev) : null,
       open ? h('pre', {}, pretty(ev.payload)) : null));
   }
   if (!items.length) items.push(h('div', { class: 'empty' }, 'No actions yet.'));
@@ -562,6 +563,7 @@ async function startCall() {
   };
 }
 function onCallMsg(d, markStarted) {
+  window.dispatchEvent(new CustomEvent('cd:call', { detail: d })); // docs.js: document photo panel for Beacon / Harbor calls
   switch (d.type) {
     case 'call_started':
       markStarted(); C.phase = 'live'; C.callId = d.call_id;
@@ -601,6 +603,7 @@ function endCall() {
 function finishCall() {
   const ws = C.ws; C.ws = null; try { if (ws && ws.readyState < 2) ws.close(); } catch (_) {}
   stopAudio(); C.phase = 'idle'; C.callId = null;
+  window.dispatchEvent(new CustomEvent('cd:call', { detail: { type: 'call_finished' } }));
   S.live = []; renderTimeline(); renderCallUi(); renderPills(); loadState();
 }
 

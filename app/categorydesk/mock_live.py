@@ -173,6 +173,28 @@ class Script:
     def tool(self, name: str, **args: Any) -> dict[str, Any]:
         return common.run_tool(self.ctx, name, args)
 
+    doc_notice: dict[str, Any] | None = None  # a document photo was read (docs_api.py): its follow-up writes wait for the caller's yes
+
+    def doc_turn(self, text: str) -> list[tuple[str, Any]] | None:
+        """The caller answers the agent's read-back of an uploaded document's result: a yes runs the writes, anything else drops them."""
+        notice, self.doc_notice = self.doc_notice, None
+        acts = (notice or {}).get("actions") or []
+        if not acts:
+            return None
+        if not _is_yes(text) or _has(text.lower(), ["nahi", "no "]):
+            return [("say", "Theek hai, maine kuch record nahi kiya.")]
+        out: list[tuple[str, Any]] = []
+        for name, args in acts:
+            r = self.tool(name, **args)
+            if r.get("approval_required"):
+                out.append(("say", f"Ye manager ke OK ke liye bhej diya hai, {r['label']}."))
+            elif r.get("ok"):
+                out.append(("say", {"mark_doc_received": "Document received mark kar diya.", "set_onboarding_status": "Main manager ko approval recommend kar dunga.",
+                                    "flag_short_shipment": "Short shipment log kar diya.", "update_dispatch": "Dispatch note kar liya."}.get(name, "Ho gaya.")))
+            else:
+                out.append(("say", f"Record nahi ho paya: {r.get('error')}"))
+        return out
+
     async def start(self) -> list[tuple[str, Any]]:
         raise NotImplementedError
 
@@ -470,6 +492,12 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
                 await tr.finish("agent")
         return ctx.ended
 
+    async def inject(notice: dict[str, Any]) -> None:
+        script.doc_notice = notice
+        await tr.delta("agent", notice["say"])
+        await tr.finish("agent")
+
+    ctx.inject = inject
     if await perform(await script.start()):
         return
     async for kind, data in iter_client(ws):
@@ -479,7 +507,7 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
             continue  # audio frames are accepted and ignored
         t0 = time.monotonic()
         ctx.transcript.append({"role": "caller", "text": data})  # typed turns are not echoed back
-        actions = await script.turn(data)
+        actions = (script.doc_turn(data) if getattr(script, "doc_notice", None) else None) or await script.turn(data)
         await send({"type": "latency", "ms": max(1, int((time.monotonic() - t0) * 1000))})
         if await perform(actions):
             break

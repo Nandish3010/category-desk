@@ -267,7 +267,13 @@ def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None
         prev = _agent_turn_before_last_caller(turns).lower()
         if not (re.search(r"\d|lakh|thousand|hazaar|rupee|₹", prev) and re.search(r"book|hold|reserve|confirm|go ahead|shall|should|proceed|lock|theek|ok", prev)):
             return _refuse("you have not read the package and its price back and asked to hold the slots: say it in one casual sentence and wait for their yes")
-    if name == "set_onboarding_status" and str(kwargs.get("status", "")).lower() == "approved" and not _DOC_WORDS.search(caller_text):
+    if name == "propose_cross_sell_play":  # the play is read back with the ask to file it for approval; a yes to "shall we look at it" is not that
+        prev = _agent_turn_before_last_caller(turns).lower()
+        if not (re.search(r"\bfile\b|\bfiling\b|approval", prev) and re.search(r"\?|shall|should|go ahead|proceed|ok\b", prev)):
+            return _refuse("you have not read the play back and asked to file it for the manager's approval: say it in one or two short sentences, "
+                           "ask 'Shall I file it for your approval?' and wait for their yes")
+    if (name == "set_onboarding_status" and str(kwargs.get("status", "")).lower() == "approved" and not _DOC_WORDS.search(caller_text)
+            and not getattr(ctx, "doc_uploads", 0)):  # uploading a document photo on this call is itself the caller's statement about their documents
         return _refuse("the caller has not confirmed their documents on this call: ask whether all the mandatory documents are in, "
                        "and only after they say so recommend approval")
     if name == "reschedule_slot" and kwargs.get("slot_id"):

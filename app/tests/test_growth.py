@@ -17,6 +17,8 @@ from categorydesk.tools.common import run_tool
 
 
 def call(name, cp="MGR-01", **args):
+    if name in ("quote_package", "book_assets") and cp == "MGR-01":
+        cp = "PAWPURE-MKT"  # quotes and holds exist only on the brand's own call (guard.BRAND_ONLY)
     return run_tool(make_ctx("compass", cp), name, args)
 
 
@@ -263,10 +265,10 @@ def test_strategic_brand_opens_at_rate_card_and_may_go_to_80():
     assert r["ok"] and r["brand_type"]["type"] == "strategic"
     pid = r["package_id"]
     rate_card = _rate_card_total(pid)
-    q = call("quote_package", package=pid, discount_pct=0)
+    q = call("quote_package", cp="BR-02-MKT", package=pid, discount_pct=0)
     assert q["opening_price_inr"] == q["target_price_inr"] == rate_card and q["suggested_counter_discount_pct"] == 0
-    assert call("quote_package", package=pid, discount_pct=19.9)["ok"]
-    assert call("quote_package", package=pid, discount_pct=25)["approval_required"]
+    assert call("quote_package", cp="BR-02-MKT", package=pid, discount_pct=19.9)["ok"]
+    assert call("quote_package", cp="BR-02-MKT", package=pid, discount_pct=25)["approval_required"]
 
 
 def test_book_assets_holds_then_unrelated_undo_releases():
@@ -561,3 +563,15 @@ def test_mock_pitch_flow_objection_discount_booking():
         assert not S().find("g_packages", {"status": "booked"})  # a GET (mail scanner) never books
         assert c2.post(f"/api/adsales/confirm/{mail[0]['token']}").status_code == 200
     assert S().find("g_packages", {"status": "booked"})
+
+
+def test_quote_and_hold_are_refused_on_the_manager_call():
+    pid = _package()["package_id"]
+    mgr = make_ctx("compass", "MGR-01")
+    for name, args in (("quote_package", {"package": pid, "discount_pct": 0}), ("book_assets", {"package": pid, "confirmed": True})):
+        r = run_tool(mgr, name, args)
+        assert r["ok"] is False and r.get("access_denied")
+    assert S().get("g_packages", pid)["status"] == "draft" and not [x for x in S().find("g_slots") if x.get("package_id") == pid]
+    from categorydesk import guard
+
+    assert not {"quote_package", "book_assets"} & set(guard.tools_for("compass", S().get("counterparties", "MGR-01"), agents.tool_names("compass")))

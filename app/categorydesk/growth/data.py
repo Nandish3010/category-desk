@@ -77,6 +77,19 @@ _SKUS: list[tuple] = [
     ("PAW-G1", "pawpure", "grooming", "PawPure Herbal Dog Shampoo 300ml", "dog", "", 0, 329, 39, 4.3, 240, 27, 1500, 8, 41, 100, 74, 1.0, 0.060, 0.012, ""),
     ("MUN-G1", "munchkin", "grooming", "Munchkin Naturals Cat Shampoo 250ml", "cat", "", 0, 349, 40, 4.4, 180, 25, 1100, 6, 38, 99, 72, 0.8, 0.050, 0.008, ""),
     ("WHI-G1", "whiskerly", "grooming", "Whiskerly Nail Clipper Set", "dog", "", 0, 249, 44, 3.9, 410, 11, 1300, -4, 60, 112, 52, 3.4, 0.070, -0.020, ""),
+    # tick & flea (5): a cross-category link target for food, grooming and litter buyers
+    ("GRG-F1", "groomglow", "tick_flea", "GroomGlow Tick & Flea Spot-On Dog 3 doses", "dog", "", 0, 649, 42, 4.4, 520, 36, 2600, 8, 30, 99, 75, 1.1, 0.050, 0.006, ""),
+    ("PAW-F1", "pawpure", "tick_flea", "PawPure Herbal Tick Repellent Spray 150ml", "dog", "", 0, 379, 39, 4.2, 210, 28, 1300, 6, 36, 101, 70, 1.2, 0.025, 0.004, ""),
+    ("WHI-F1", "whiskerly", "tick_flea", "Whiskerly Flea Comb & Tick Remover Kit", "dog", "", 0, 199, 41, 4.0, 330, 14, 900, 0, 45, 106, 58, 2.0, 0.020, 0.000, ""),
+    ("GRG-F2", "groomglow", "tick_flea", "GroomGlow Flea Collar for Cats 8 months", "cat", "", 0, 449, 40, 4.3, 280, 33, 1500, 9, 32, 98, 72, 1.0, 0.030, 0.008, ""),
+    ("MUN-F1", "munchkin", "tick_flea", "Munchkin Naturals Cat Flea Drops 3 doses", "cat", "", 0, 549, 41, 4.5, 190, 35, 1100, 11, 28, 97, 78, 0.8, 0.020, 0.010, ""),
+    # accessories: toys (6)
+    ("TWG-A1", "tailwag", "accessories", "Tailwag Rope Tug Toy", "dog", "", 0, 249, 46, 4.2, 640, 21, 2100, 2, 40, 103, 66, 1.4, 0.035, 0.000, ""),
+    ("CLP-A1", "cleanpaws", "accessories", "CleanPaws Rubber Chew Bone Toy", "dog", "", 0, 299, 44, 4.1, 430, 19, 1700, 1, 48, 105, 62, 1.7, 0.030, 0.002, ""),
+    ("WHI-A1", "whiskerly", "accessories", "Whiskerly Squeaky Ball Set 3pc", "dog", "", 0, 179, 45, 4.0, 380, 17, 1400, -2, 52, 108, 58, 2.2, 0.025, -0.004, ""),
+    ("MUN-A1", "munchkin", "accessories", "Munchkin Naturals Feather Wand Cat Toy", "cat", "", 0, 199, 47, 4.5, 360, 24, 1500, 6, 35, 98, 76, 0.9, 0.025, 0.006, ""),
+    ("MUN-A2", "munchkin", "accessories", "Munchkin Naturals Catnip Kicker Toy", "cat", "", 0, 229, 46, 4.4, 240, 22, 1100, 4, 38, 99, 72, 1.0, 0.020, 0.004, ""),
+    ("CLP-A2", "cleanpaws", "accessories", "CleanPaws Cat Scratching Pad", "cat", "", 0, 399, 43, 4.2, 310, 18, 1300, 3, 44, 104, 64, 1.5, 0.025, 0.002, ""),
 ]  # fmt: skip
 
 # weekly sales totals per subcategory (INR); treats' last four weeks equal category_metrics (W45-W48)
@@ -89,6 +102,10 @@ WEEKLY_TOTALS = {
                910_000, 915_000],
     "grooming": [440_000, 445_000, 438_000, 450_000, 452_000, 449_000, 455_000, 458_000, 460_000, 463_000,
                  466_000, 470_000],
+    "tick_flea": [300_000, 304_000, 308_000, 311_000, 315_000, 318_000, 322_000, 325_000, 329_000, 333_000,
+                  337_000, 341_000],
+    "accessories": [250_000, 252_000, 251_000, 254_000, 256_000, 255_000, 258_000, 260_000, 259_000, 262_000,
+                    264_000, 266_000],
 }  # fmt: skip
 
 
@@ -275,11 +292,63 @@ def _pick(rng: random.Random, pairs: list[tuple[Any, float]]) -> Any:
     return pairs[-1][0]
 
 
+# ---------------- cross-category baskets ----------------
+# Planted, obviously synthetic buying habits so baskets span subcategories. Each rule: a customer who bought `a` buys
+# `b` a few days later with probability p (pets: who it applies to; gap = days after the A purchase, inclusive range).
+# The analysis in growth/crosscat.py never reads this table: it measures affinity from the order history alone.
+CROSS_RULES: list[tuple[str, str, tuple[str, ...], float, tuple[int, int]]] = [
+    ("dry_food", "treats", ("dog", "cat"), 0.36, (1, 12)),        # the demo link: food buyers add treats within two weeks
+    ("treats", "dry_food", ("dog", "cat"), 0.10, (2, 20)),
+    ("dry_food", "tick_flea", ("dog", "cat"), 0.15, (5, 28)),
+    ("grooming", "tick_flea", ("dog", "cat"), 0.24, (0, 10)),
+    ("tick_flea", "grooming", ("dog", "cat"), 0.17, (0, 14)),
+    ("litter", "dry_food", ("cat",), 0.22, (0, 9)),
+    ("dry_food", "litter", ("cat",), 0.26, (0, 9)),
+    ("litter", "treats", ("cat",), 0.15, (2, 16)),
+    ("treats", "accessories", ("dog", "cat"), 0.20, (3, 18)),
+    ("accessories", "treats", ("dog", "cat"), 0.27, (0, 10)),
+    ("dry_food", "accessories", ("dog", "cat"), 0.07, (5, 30)),
+    ("litter", "accessories", ("cat",), 0.10, (4, 25)),
+]  # fmt: skip
+BACKGROUND_BUY = {"tick_flea": 0.11, "accessories": 0.11}  # independent purchases, so the new subcategories have a baseline
+
+
+def _add_cross_baskets(rng: random.Random, pet: str, purchases: list[dict], pools: dict[str, list[dict]], sub_of: dict[str, str],
+                       today: date) -> None:  # fmt: skip
+    """Append cross-category purchases to one customer's history (own RNG: the original purchases are untouched)."""
+    by_sub: dict[str, list[dict]] = {}
+    for p in purchases:
+        by_sub.setdefault(sub_of[p["sku"]], []).append(p)
+    added: list[tuple[str, dict, int, date]] = []
+
+    def pick(sub: str) -> dict | None:
+        pool = [s for s in pools.get(sub, []) if not s["grain_free"]]
+        return rng.choice(pool) if pool else None
+
+    for a, b, pets, prob, (g_lo, g_hi) in CROSS_RULES:
+        if pet not in pets or a not in by_sub or rng.random() >= prob:
+            continue
+        src = rng.choice(by_sub[a])
+        when = date.fromisoformat(src["date"]) + timedelta(days=rng.randint(g_lo, g_hi))
+        sku = pick(b)
+        if sku is None or when > today:
+            continue  # a recent A purchase has not had time to convert yet: that is the opportunity
+        added.append((b, sku, rng.choice([1, 1, 1, 2]), when))
+    for sub, prob in BACKGROUND_BUY.items():
+        sku = pick(sub)
+        if sku is not None and rng.random() < prob:
+            added.append((sub, sku, 1, today - timedelta(days=rng.randint(3, 170))))
+    for _sub, sku, qty, when in added:
+        purchases.append({"date": when.isoformat(), "sku": sku["id"], "qty": qty, "inr": sku["price_inr"] * qty})
+
+
 def customers(sku_rows: list[dict[str, Any]], today: date | None = None, n: int = 2000) -> list[dict[str, Any]]:
     """~2,000 synthetic customers with pet profile, dated purchase history and channel engagement (0-100 = open/click
     propensity; 0 = not reachable on that channel)."""
     rng = random.Random(20261210)
+    xrng = random.Random(20261211)  # cross-category baskets draw from their own stream, so the planted cohorts above are unchanged
     today = today or date.today()
+    sub_of = {s["id"]: s["subcategory"] for s in sku_rows}
     by_pet: dict[str, dict[str, list[dict]]] = {"dog": {}, "cat": {}}
     for s in sku_rows:
         by_pet[s["pet_type"]].setdefault(s["subcategory"], []).append(s)
@@ -317,6 +386,7 @@ def customers(sku_rows: list[dict[str, Any]], today: date | None = None, n: int 
             if sku["grain_free"] and rng.random() < 0.8:
                 sku = rng.choice([s for s in pool if not s["grain_free"]] or pool)  # grain-free stays rare
             buy(sku, rng.randint(3, 170), rng.choice([1, 1, 1, 2]))
+        _add_cross_baskets(xrng, pet, purchases, by_pet[pet], sub_of, today)
         purchases.sort(key=lambda p: p["date"])
         out.append({
             "id": f"C-{i:04d}", "pet_type": pet, "life_stage": stage, "breed_size": size, "language": lang,

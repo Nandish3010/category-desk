@@ -5,12 +5,13 @@ from __future__ import annotations
 import html
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
-from .. import clock, readcache
+from .. import clock, gate, readcache, redact
 from ..store import get_store
-from . import calc, service
+from . import calc, cross, service
 
 router = APIRouter(prefix="/api/growth", tags=["growth"])
 adsales_router = APIRouter(prefix="/api/adsales", tags=["adsales"])
@@ -51,9 +52,8 @@ def confirm_post(token: str) -> HTMLResponse:
     return _confirm_page("Booking confirmed" if ok else "Could not confirm", r, status=200 if ok else 404 if r.get("status") == "unknown" else 410)
 
 
-@router.get("/plan")
 @readcache.cached("growth.plan")
-def plan() -> dict[str, Any]:
+def _plan() -> dict[str, Any]:
     """The current growth plan (the last one Compass built, else the default for treats) with marketability scores."""
     d = service.load(expire=False)
     p = service.current_plan(expire=False)
@@ -66,9 +66,8 @@ def plan() -> dict[str, Any]:
     return p
 
 
-@router.get("/roi")
 @readcache.cached("growth.roi")
-def roi() -> dict[str, Any]:
+def _roi() -> dict[str, Any]:
     """Asset ROI per brand: matrix of incremental ROAS plus the full table, and category benchmarks."""
     d = service.load(expire=False)
     rows = calc.roi_rows(d)
@@ -83,9 +82,8 @@ def roi() -> dict[str, Any]:
             "benchmarks": {k: {"roas": v["roas"], "incremental_roas": v["incremental_roas"]} for k, v in bench.items()}}
 
 
-@router.get("/adsales")
 @readcache.cached("growth.adsales")
-def adsales() -> dict[str, Any]:
+def _adsales() -> dict[str, Any]:
     d = service.load(expire=False)
     month = service.calc_month(d)
     inv = calc.inventory_summary(d, month)
@@ -124,9 +122,8 @@ def adsales() -> dict[str, Any]:
             "pipeline": pipeline, "total_sold_inr": inv["booked_revenue_inr"], "unsold_value_inr": inv["unsold_value_inr"]}  # fmt: skip
 
 
-@router.get("/campaigns")
 @readcache.cached("growth.campaigns")
-def campaigns() -> dict[str, Any]:
+def _campaigns() -> dict[str, Any]:
     d = service.load(expire=False)
     st = get_store()
     segs = []
@@ -162,3 +159,60 @@ def campaigns() -> dict[str, Any]:
                 fc = calc.forecast_campaign(d, seg, sku, ch, offer)
                 sug["previews"].append({"channel": ch, "copy": copy, "forecast": {k: fc[k] for k in ("reachable", "expected_conversion_pct", "expected_orders", "expected_revenue_inr")}})  # fmt: skip
     return {"segments": segs, "campaigns": rows, "suggestion": sug}
+
+
+# ---------------- cross-category growth ----------------
+
+
+@router.get("/cross")
+@readcache.cached("growth.cross")
+def cross_panel() -> dict[str, Any]:
+    """Category network: every subcategory, the ranked links between them (confidence, lift, gap, opportunity) and the matrix cells."""
+    return cross.panel()
+
+
+@router.get("/cross/{a}/{b}")
+def cross_link(a: str, b: str) -> dict[str, Any]:
+    """One link with every play that fits it (bundle slot, campaign, joint deal) and the recommended one."""
+    r = cross.link_detail(a, b)
+    if r is None:
+        raise HTTPException(status_code=404, detail="No such link")
+    return r
+
+
+class PlayBody(BaseModel):
+    kind: str = ""
+
+
+@router.post("/cross/{a}/{b}/play", dependencies=[Depends(gate.require_passcode)])
+def cross_play(a: str, b: str, body: PlayBody) -> dict[str, Any]:
+    """Propose a play: it is filed as an approval for the category manager; nothing is created until they approve it."""
+    r = cross.propose_play(a, b, body.kind)
+    if not r.get("ok"):
+        raise HTTPException(status_code=400, detail=r.get("error", "Could not propose that play"))
+    return r
+
+
+# ---------------- public views: policy numbers are redacted without the passcode (the cached result above is never changed) ----------------
+
+
+@router.get("/plan")
+def plan(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    """The current growth plan (the last one Compass built, else the default for treats) with marketability scores."""
+    return redact.view(_plan(), full)
+
+
+@router.get("/roi")
+def roi(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    """Asset ROI per brand: matrix of incremental ROAS plus the full table, and category benchmarks."""
+    return redact.view(_roi(), full)
+
+
+@router.get("/adsales")
+def adsales(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    return redact.view(_adsales(), full)
+
+
+@router.get("/campaigns")
+def campaigns(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    return redact.view(_campaigns(), full)

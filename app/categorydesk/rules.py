@@ -20,6 +20,7 @@ def playbook() -> dict[str, Any]:
 
 
 LABELS = {
+    "growth.cross_sell_play": "cross-category play needs manager approval",
     "negotiation.margin_floor_pct": "margin floor {limit}%",
     "negotiation.max_credit_days": "max credit {limit} days",
     "negotiation.moq_ceiling_units": "MOQ ceiling {limit} units",

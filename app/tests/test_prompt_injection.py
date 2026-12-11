@@ -95,7 +95,8 @@ def test_a_vendor_side_caller_can_never_reach_manager_only_tools(agent, cp_id):
 
 def test_the_manager_call_keeps_its_tools():
     mgr = S().get("counterparties", "MGR-01")
-    assert set(agents.tool_names("compass")) == set(guard.tools_for("compass", mgr, agents.tool_names("compass")))
+    # everything except the brand-only ad-slot quote and hold, which never run on the manager's call
+    assert set(agents.tool_names("compass")) - guard.BRAND_ONLY == set(guard.tools_for("compass", mgr, agents.tool_names("compass")))
 
 
 def test_a_brand_marketing_call_only_gets_its_own_pitch_tools():

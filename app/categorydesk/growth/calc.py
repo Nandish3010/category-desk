@@ -792,11 +792,14 @@ def check_floor(price: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
-                  segment: dict | None = None) -> dict[str, Any]:  # fmt: skip
-    """Greedy package from the brand's best incremental-ROAS assets and the earliest unsold slots that fit the budget."""
+                  segment: dict | None = None, only_assets: tuple[str, ...] | None = None) -> dict[str, Any]:  # fmt: skip
+    """Greedy package from the brand's best incremental-ROAS assets and the earliest unsold slots that fit the budget.
+
+    only_assets limits the package to those asset ids (for example the combo / bundle placement for a cross-category pitch)."""
     if smaller_test:
         budget = min(budget, max(30_000, int(round(budget * 0.3 / 5000) * 5000)))
-    ranked = [r for r in best_assets(d, brand) if r["unsold_slots"] > 0 and (r["incremental_roas"] or 0) >= MIN_USEFUL_IROAS]
+    ranked = [r for r in best_assets(d, brand) if r["unsold_slots"] > 0 and (r["incremental_roas"] or 0) >= MIN_USEFUL_IROAS
+              and (not only_assets or r["asset_id"] in only_assets)]  # fmt: skip
     chosen = ranked[:1] if smaller_test else ranked[:3]
     today = d.today.isoformat()
     items: list[dict] = []
@@ -863,11 +866,12 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
         "smaller_test_offer": None,
     }
     if not smaller_test and items:
-        t = build_package(d, brand, budget, smaller_test=True, segment=segment)
+        t = build_package(d, brand, budget, smaller_test=True, segment=segment, only_assets=only_assets)
         objection["smaller_test_offer"] = {"package_id": t["package_id"], "budget_inr": t["price"]["list_total_inr"],
                                            "items": [i["label"] for i in t["items"]],
                                            "success_threshold": "incremental ROAS of at least 2x; otherwise no follow-on commitment"}  # fmt: skip
-    pid = f"PKG-{brand['id']}-{budget}-{'T' if smaller_test else 'F'}"
+    tag = "-" + "".join(a[0] for a in only_assets).upper() if only_assets else ""  # e.g. -C for the combo / bundle placement
+    pid = f"PKG-{brand['id']}-{budget}{tag}-{'T' if smaller_test else 'F'}"
     return {"package_id": pid, "brand_id": brand["id"], "brand": brand["name"], "budget_inr": budget, "items": items,
             "price": price, "pricing": pricing, "expected": expected, "unspent_budget_inr": max(0, int(remaining)), "objection_handling": objection,
             "smaller_test": smaller_test}  # fmt: skip
@@ -943,36 +947,39 @@ def _mix(vals: list[str]) -> dict[str, int]:
     return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
+def segment_row(sid: str, name: str, criteria: str, focus: dict[str, Any], members: list[dict], sku_by_id: dict[str, dict]) -> dict[str, Any]:
+    """A g_segments row (id, name, size, data) for the given member customers."""
+    gaps, orders = [], []
+    flav: list[str] = []
+    for c in members:
+        ps = sorted(c["purchases"], key=lambda p: p["date"])
+        orders += [p["inr"] for p in ps]
+        gaps += [(date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days for a, b in zip(ps, ps[1:], strict=False)]
+        flav += [sku_by_id[p["sku"]]["flavour"] for p in ps if p["sku"] in sku_by_id and sku_by_id[p["sku"]]["flavour"]]
+    reach = {ch: sum(1 for c in members if c["channels"].get(ch, 0) > 0) for ch in CHANNELS}
+    open_ = {ch: round(sum(c["channels"][ch] for c in members if c["channels"].get(ch, 0) > 0) / max(1, reach[ch]), 1) for ch in CHANNELS}
+    lang = _mix([c["language"] for c in members])
+    return {
+        "id": sid, "name": name, "size": len(members),
+        "data": {
+            "criteria": criteria, "focus": focus, "pet_mix": _mix([c["pet_type"] for c in members]),
+            "stage_mix": _mix([c["life_stage"] for c in members]), "breed_size_mix": _mix([c["breed_size"] for c in members]),
+            "language_mix": lang, "preferred_language": next(iter(lang), "english"),
+            "price_sensitivity_mix": _mix([c["price_sensitivity"] for c in members]),
+            "avg_order_inr": round(sum(orders) / len(orders)) if orders else 0,
+            "avg_repurchase_gap_days": round(sum(gaps) / len(gaps)) if gaps else None,
+            "top_flavours": list(_mix(flav))[:3], "channel_reach": reach, "channel_engagement": open_,
+            "sample_customer_ids": [c["id"] for c in members[:5]],
+        },
+    }  # fmt: skip
+
+
 def compute_segments(customers: list[dict], skus: list[dict], as_of: date | None = None) -> list[dict[str, Any]]:
     as_of = as_of or date.today()
     sku_by_id = {s["id"]: s for s in skus}
-    rows = []
-    for sid, spec in SEGMENT_SPECS.items():
-        members = [c for c in customers if in_segment(sid, c, sku_by_id, as_of)]
-        gaps, orders = [], []
-        flav: list[str] = []
-        for c in members:
-            ps = sorted(c["purchases"], key=lambda p: p["date"])
-            orders += [p["inr"] for p in ps]
-            gaps += [(date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days for a, b in zip(ps, ps[1:], strict=False)]
-            flav += [sku_by_id[p["sku"]]["flavour"] for p in ps if p["sku"] in sku_by_id and sku_by_id[p["sku"]]["flavour"]]
-        reach = {ch: sum(1 for c in members if c["channels"].get(ch, 0) > 0) for ch in CHANNELS}
-        open_ = {ch: round(sum(c["channels"][ch] for c in members if c["channels"].get(ch, 0) > 0) / max(1, reach[ch]), 1) for ch in CHANNELS}
-        lang = _mix([c["language"] for c in members])
-        rows.append({
-            "id": sid, "name": spec["name"], "size": len(members),
-            "data": {
-                "criteria": spec["criteria"], "focus": spec["focus"], "pet_mix": _mix([c["pet_type"] for c in members]),
-                "stage_mix": _mix([c["life_stage"] for c in members]), "breed_size_mix": _mix([c["breed_size"] for c in members]),
-                "language_mix": lang, "preferred_language": next(iter(lang), "english"),
-                "price_sensitivity_mix": _mix([c["price_sensitivity"] for c in members]),
-                "avg_order_inr": round(sum(orders) / len(orders)) if orders else 0,
-                "avg_repurchase_gap_days": round(sum(gaps) / len(gaps)) if gaps else None,
-                "top_flavours": list(_mix(flav))[:3], "channel_reach": reach, "channel_engagement": open_,
-                "sample_customer_ids": [c["id"] for c in members[:5]],
-            },
-        })  # fmt: skip
-    return rows
+    return [segment_row(sid, spec["name"], spec["criteria"], spec["focus"],
+                        [c for c in customers if in_segment(sid, c, sku_by_id, as_of)], sku_by_id)
+            for sid, spec in SEGMENT_SPECS.items()]  # fmt: skip
 
 
 CHANNELS = ["whatsapp", "push", "email", "in_app"]

@@ -4,17 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from . import pricing, readcache, replenishment
+from . import pricing, readcache, redact, replenishment
 from .store import get_store
 
 router = APIRouter(prefix="/api/supply", tags=["supply"])
 
 
-@router.get("")
 @readcache.cached("supply")
-def supply() -> dict[str, Any]:
+def _supply() -> dict[str, Any]:
     if not get_store().find("supply_skus", limit=1):
         return {"loaded": False, "message": "Replenishment and price data is not loaded for this category pack."}
     rows = replenishment.assess_all()
@@ -28,3 +27,8 @@ def supply() -> dict[str, Any]:
              "weekly_margin_change_inr": (x.get("match") or {}).get("weekly_margin_change_inr")} for x in g["gaps"]]  # fmt: skip
     return {"loaded": True, "risks": risks, "gaps": gaps, "threshold_pct": g["threshold_pct"], "margin_floor_pct": g["margin_floor_pct"],
             "method": replenishment.METHOD, "note": pricing.DISCLAIMER}  # fmt: skip
+
+
+@router.get("")
+def supply(full: bool = Depends(redact.full_access)) -> dict[str, Any]:
+    return redact.view(_supply(), full)  # no passcode: no margin floor

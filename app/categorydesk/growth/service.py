@@ -228,13 +228,39 @@ def _best_segment_for_brand(d: Data, brand: dict) -> dict | None:
     return d.segment_by_id.get(segs[0]["segment_id"]) if segs else None
 
 
-def build_asset_package(brand: str, budget_inr: int | None = None, smaller_test: bool = False) -> dict[str, Any]:
+def _package_rows(d: Data, b: dict, budget_inr: int, smaller_test: bool = False,
+                  only_assets: tuple[str, ...] | None = None) -> tuple[dict[str, Any], list[dict[str, Any]]]:  # fmt: skip
+    """The package and the g_packages rows to store for it (the package, then its smaller test when one is offered). Writes nothing."""
+    seg = _best_segment_for_brand(d, b)
+    pkg = calc.build_package(d, b, int(budget_inr), smaller_test, seg, only_assets)
+    if not pkg["items"]:
+        return pkg, []
+    rows = [{"id": pkg["package_id"], "brand_id": b["id"], "budget_inr": pkg["budget_inr"], "items": pkg["items"],
+             "expected": {**pkg["expected"], "price": pkg["price"], "pricing": pkg["pricing"], "objection_handling": pkg["objection_handling"]},
+             "quote": None, "status": "draft", "created_ts": db.now(), "booked_ts": None}]  # fmt: skip
+    if pkg["objection_handling"].get("smaller_test_offer"):
+        t = calc.build_package(d, b, int(budget_inr), True, seg, only_assets)
+        if t["items"]:
+            rows.append({"id": t["package_id"], "brand_id": b["id"], "budget_inr": t["budget_inr"], "items": t["items"],
+                         "expected": {**t["expected"], "price": t["price"], "pricing": t["pricing"], "objection_handling": {}}, "quote": None,
+                         "status": "draft", "created_ts": db.now(), "booked_ts": None})  # fmt: skip
+    return pkg, rows
+
+
+def build_asset_package(brand: str, budget_inr: int | None = None, smaller_test: bool = False, placement: str = "") -> dict[str, Any]:
     """budget_inr is what the brand said it can spend; the package is fitted INSIDE it (measured at the opening price the brand would pay).
-    Omitted or 0 means the brand has not named one: the suggested budget is used and the result says so."""
+    Omitted or 0 means the brand has not named one: the suggested budget is used and the result says so.
+    placement (optional) limits the package to one asset, for example "bundle" for the combo / bundle placement at checkout."""
     d = load()
     b, err = _brand_or_err(d, brand)
     if err:
         return err
+    only = None
+    if (placement or "").strip():
+        a = calc.resolve_asset(d, placement)
+        if not a:
+            return {"ok": False, "error": f"Unknown placement '{placement}'. Assets: {', '.join(x['id'] for x in d.assets)}"}
+        only = (a["id"],)
     stated = bool(budget_inr)
     if budget_inr is not None and budget_inr < 0:
         return {"ok": False, "error": "budget_inr must be positive"}
@@ -243,23 +269,17 @@ def build_asset_package(brand: str, budget_inr: int | None = None, smaller_test:
         budget_inr = int((pick or {}).get("suggested_budget_inr") or 0)
         if budget_inr <= 0:
             return {"ok": False, "error": "Ask the brand what budget they have in mind, then build the package within it."}
-    pkg = calc.build_package(d, b, int(budget_inr), smaller_test, _best_segment_for_brand(d, b))
+    pkg, rows = _package_rows(d, b, int(budget_inr), smaller_test, only)
     if not pkg["items"]:
         return {"ok": False, "error": f"Nothing unsold fits a budget of {calc.inr_full(budget_inr)} for {b['name']}."}
     st = get_store()
     existing = st.get("g_packages", pkg["package_id"])
     if existing and existing["status"] == "booked":
         return {"ok": False, "error": f"Package {pkg['package_id']} is already booked."}
-    row = {"id": pkg["package_id"], "brand_id": b["id"], "budget_inr": pkg["budget_inr"], "items": pkg["items"],
-           "expected": {**pkg["expected"], "price": pkg["price"], "pricing": pkg["pricing"], "objection_handling": pkg["objection_handling"]},
-           "quote": None, "status": "draft", "created_ts": db.now(), "booked_ts": None}  # fmt: skip
-    st.put("g_packages", row)
-    if pkg["objection_handling"].get("smaller_test_offer"):
-        t = calc.build_package(d, b, int(budget_inr), True, _best_segment_for_brand(d, b))
-        if t["items"] and not st.get("g_packages", t["package_id"]):
-            st.put("g_packages", {"id": t["package_id"], "brand_id": b["id"], "budget_inr": t["budget_inr"], "items": t["items"],
-                                  "expected": {**t["expected"], "price": t["price"], "pricing": t["pricing"], "objection_handling": {}}, "quote": None,
-                                  "status": "draft", "created_ts": db.now(), "booked_ts": None})  # fmt: skip
+    st.put("g_packages", rows[0])
+    for t_row in rows[1:]:
+        if not st.get("g_packages", t_row["id"]):
+            st.put("g_packages", t_row)
     pr = pkg["pricing"]
     out = {"ok": True, **{k: v for k, v in pkg.items() if k not in ("price", "pricing")}}
     out["items"] = [{k: v for k, v in i.items() if k not in ("floor_inr", "rate_inr")} for i in pkg["items"]]  # floors and rate card stay private to Python
@@ -608,14 +628,8 @@ def _campaign_id(seg_id: str, sku_id: str, channel: str) -> str:
     return "CMP-" + hashlib.sha1(f"{seg_id}|{sku_id}|{channel}".encode()).hexdigest()[:6].upper()
 
 
-def draft_campaign(segment: str, product: str, channel: str, offer_pct: float = -1.0, message: str = "") -> dict[str, Any]:
-    d = load()
-    seg = resolve_segment(d, segment)
-    if not seg:
-        return {"ok": False, "error": f"Unknown segment '{segment}'. Known: {', '.join(s['id'] for s in d.segments)}"}
-    sku = calc.resolve_sku(d, product)
-    if not sku:
-        return {"ok": False, "error": f"Unknown product '{product}'. Use a SKU id such as PAW-T1."}
+def _prepare_campaign(d: Data, seg: dict, sku: dict, channel: str, offer_pct: float = -1.0, message: str = "") -> dict[str, Any]:
+    """Validate and build a campaign row for a segment, product and channel without storing it: {"ok": True, "row", "offer", "copy", "forecast"} or an error."""
     channel = calc._norm(channel).replace("inapp", "in_app")
     channel = {"inapp": "in_app", "app": "in_app", "wa": "whatsapp", "sms": "push"}.get(channel, channel)
     if channel not in calc.CHANNEL_LIMITS:
@@ -636,12 +650,29 @@ def draft_campaign(segment: str, product: str, channel: str, offer_pct: float = 
         copy = {**calc.template_copy(seg, sku, brand, channel, offer["pct"], offer["price_after_inr"]), "source": "template"}
     forecast = calc.forecast_campaign(d, seg, sku, channel, offer)
     cid = _campaign_id(seg["id"], sku["id"], channel)
+    row = {"id": cid, "segment_id": seg["id"], "sku_id": sku["id"], "channel": channel, "copy": copy, "offer": offer,
+           "forecast": forecast, "status": "draft", "created_ts": db.now(), "launched_ts": None, "results": None}  # fmt: skip
+    return {"ok": True, "row": row, "offer": offer, "copy": copy, "forecast": forecast, "channel": channel}
+
+
+def draft_campaign(segment: str, product: str, channel: str, offer_pct: float = -1.0, message: str = "") -> dict[str, Any]:
+    d = load()
+    seg = resolve_segment(d, segment)
+    if not seg:
+        return {"ok": False, "error": f"Unknown segment '{segment}'. Known: {', '.join(s['id'] for s in d.segments)}"}
+    sku = calc.resolve_sku(d, product)
+    if not sku:
+        return {"ok": False, "error": f"Unknown product '{product}'. Use a SKU id such as PAW-T1."}
+    prep = _prepare_campaign(d, seg, sku, channel, offer_pct, message)
+    if not prep["ok"]:
+        return prep
+    row, offer, copy, forecast, channel = prep["row"], prep["offer"], prep["copy"], prep["forecast"], prep["channel"]
+    cid = row["id"]
     st = get_store()
     existing = st.get("g_campaigns", cid)
     if existing and existing["status"] == "launched":
         return {"ok": False, "error": f"Campaign {cid} for this segment, product and channel is already launched."}
-    st.put("g_campaigns", {"id": cid, "segment_id": seg["id"], "sku_id": sku["id"], "channel": channel, "copy": copy, "offer": offer,
-                           "forecast": forecast, "status": "draft", "created_ts": db.now(), "launched_ts": None, "results": None})  # fmt: skip
+    st.put("g_campaigns", row)
     out = {"ok": True, "campaign_id": cid, "segment": seg["name"], "audience_size": seg["size"], "product": sku["name"], "channel": channel,
            "language": copy["language"], "copy": copy, "offer": offer,
            "expected": {k: forecast[k] for k in ("reachable", "expected_conversion_pct", "expected_orders", "expected_revenue_inr")}}  # fmt: skip

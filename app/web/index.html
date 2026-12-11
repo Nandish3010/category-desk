@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="overview.css">
 <link rel="stylesheet" href="judge.css">
+<link rel="stylesheet" href="docs.css">
 </head>
 <body>
 <header class="topbar">
@@ -45,6 +46,7 @@
       <span id="latChip" class="chip">latency: - ms</span>
       <label class="chip" title="Band-limit the agent's voice to 300-3400 Hz with light compression, like a phone call. On by default for Beacon, Anchor and Harbor; off for Compass."><input type="checkbox" id="phoneLine"> phone line</label>
     </div>
+    <div id="docPanel" class="docpanel" hidden aria-label="Document photo upload"></div>
     <div id="transcript" class="transcript" aria-live="polite">
       <div class="empty">Transcript appears here once the call starts.</div>
     </div>
@@ -81,10 +83,12 @@
 </footer>
 
 <div id="toasts" class="toasts" role="status"></div>
+<script src="passcode.js"></script>
 <script src="app.js"></script>
 <script src="growth.js"></script>
 <script src="relationships.js"></script>
 <script src="overview.js"></script>
+<script src="docs.js"></script>
 <script src="judge.js"></script>
 </body>
 </html>
