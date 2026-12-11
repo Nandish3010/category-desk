@@ -5,13 +5,17 @@ Deadline: Sun 13 Dec 2026, 11:59 PM IST. Track: Voice-Driven Agentic Workflow Au
 ## Challenge / track
 Voice-Driven Agentic Workflow Automation
 
-## Prototype brief (limit 1024 characters; this is 975)
+## Prototype brief (limit 1024 characters; this is 1010)
 Paste the contents of `prototype_brief.txt` (same folder). Text:
 
-Category Desk: an AI category team doing a category manager's phone work, any category (pet care demo). Four Gemini Live voice agents on Vertex AI (Mumbai): Compass (growth, ad sales, price watch; English), Beacon (onboarding), Anchor (negotiation), Harbor (inward, replenishment, vendor performance). Indian male/female voices; Beacon, Anchor and Harbor follow the caller's language, even mid-call; all say they are AI if asked. Python decides every number; read-back plus spoken yes before every write; approvals cite playbook rules; undo; memory; command center. Simulated phone line under noise: Vertex median reply 1.5 s clean, 1.0 s at 10 dB, task 3/3 after fixes (n=3 per level). Firestore, Cloud Run. ₹12–16 per agent call · one avoided GRN delay protects ₹25–43k · ~6 h a week back per manager (assumption). Phone line and email simulated; data synthetic. Live: https://category-desk-32541678980.asia-south1.run.app Code: https://github.com/Nandish3010/category-desk
+Category Desk: an AI category team doing a category manager's phone work, any category (pet care demo). Four Gemini Live voice agents on Vertex AI: Compass (growth, cross-category plays, ad sales; English), Beacon (onboarding), Anchor (negotiation), Harbor (inward). Indian voices that follow the caller's language. Gemini reads photos mid-call: Beacon checks FSSAI/GST licences (name, number, expiry); Harbor reads challans and flags short shipments. Compass finds cross-category growth (dry food buyers: 39% buy treats in 14 days, lift ~4x). Python decides every number; spoken yes after read-back before writes; approvals cite rules; memory; command center. Measured on Vertex: ₹12–16 per call, reply p50 1.0–1.5 s on a noisy simulated phone line, 6/6 tasks (n=3 per level), photo read 5–14 s. Phone line simulated; data synthetic. Live: https://category-desk-32541678980.asia-south1.run.app Site: https://category-desk-site-32541678980.asia-south1.run.app Code: https://github.com/Nandish3010/category-desk
 
 ## Impact / business case (use for any impact, value or unit-economics field)
 Measured: 6 phone-line-simulator calls on Vertex AI asia-south1 (gemini-3.8-live). Average call 82 s (range 67-103 s), agent speaking 32 s of it, 3.5 tool calls per call. Reply latency p50 1,516 ms clean and 987 ms at 10 dB (p90 1,675 and 1,813 ms). Task success 3/3 at each noise level after fixes (n=3 per level). Barge-in at 10 dB cleared 4 of 5 interruptions (one miss on road noise). Small samples: differences under ~100 ms are noise.
+
+Document photos (live on Vertex AI, gemini-3.8-flash): 4 real reads. A valid FSSAI licence was accepted (number ending 4471, valid to Mar 2028); licences with the wrong company name and an expired date were rejected with the reason; a delivery challan was read as 80 of 100 cartons, then a short-shipment read-back, a yes, and a manager approval. Photo read takes about 5-14 s. The image is not stored.
+
+Cross-category growth (Python on synthetic order history, 2,000 shoppers): 39.2% of dry-food buyers buy treats within 14 days (lift about 4x, ≈ ₹50k expected from ₹1.27 lakh addressable); grooming → tick & flea 25% (lift 9.6x); dry food → litter 31% (cat owners). Plays: a bundle slot sold to the brand, a targeted campaign, or a joint deal via Anchor, each approved by the manager in the Command center.
 
 Cost (published prices read 11 Dec 2026 × measured seconds): Gemini Live ₹2.5-6.7 per call (gemini-3.8-live on Vertex: audio $3 in / $12 out per 1M tokens, text $0.75 / $4.50; 32 audio tokens per second; the high end assumes context is re-billed every turn). Flash memory note ₹0.3. Optional phone line ₹9.2 (Twilio India outbound to mobile $0.0496/min, 2 billed minutes). USD/INR 92.78 (ECB cross-rate, 10 Dec 2026). Total about ₹12-16 per completed phone call, ₹3-7 in the app. Sources: cloud.google.com/vertex-ai/generative-ai/pricing, aistudio.google.com/docs/tokens, twilio.com/en-us/voice/pricing/in. Exotel publishes no per-minute rate.
 
@@ -25,12 +29,14 @@ Target (not a result): onboarding is ~30 days today; Beacon chases documents dai
 
 ROI: One avoided GRN delay (₹25k–43k at risk) pays for roughly 1,500–3,500 agent calls (₹12–16 each).
 
-Headline: ₹12–16 per agent call · one avoided GRN delay protects ₹25–43k · ~6 h a week back per manager (assumption).
+Headline (measured first): ₹12–16 per agent call · reply p50 1.0–1.5 s on a noisy phone line · 6 of 6 tasks (n = 3 per level). Business case: one avoided GRN delay protects ₹25–43k (derived from field inputs) · ~6 h a week back per manager (assumption).
 
 ## Working prototype link
 https://category-desk-32541678980.asia-south1.run.app
 
-Note for the form's "access" field if it asks: calls are passcode-gated to protect the Vertex AI / Google Cloud credit budget; the console is readable without the passcode. Give the judges the passcode through the form's private field or message, not in public text (it is in /Users/NS/build-with-gemini/.demo-passcode; never paste the value into any file).
+Landing page (overview for judges): https://category-desk-site-32541678980.asia-south1.run.app
+
+Judge passcode (form's access / credentials field): PLACEHOLDER: the user pastes the passcode here in the form only. Never put it in this file or any public text. Live calls are the main judge path: enter the passcode, pick an agent and a counterparty, press Call. Calls are passcode-gated to protect the Google Cloud credit budget; the console is readable without it.
 
 ## Public GitHub repository
 https://github.com/Nandish3010/category-desk
@@ -42,12 +48,12 @@ PLACEHOLDER: upload the recording (YouTube unlisted or public, or Google Drive w
 PLACEHOLDER: publish `linkedin_post.md` (LinkedIn version and/or the X version), then paste the public post URL(s) here.
 
 ## Prototype deck (PDF, 5 MB limit)
-/Users/NS/build-with-gemini/submission/prototype/CategoryDesk_PrototypeDeck.pdf (under 5 MB, 14 slides). Editable source: CategoryDesk_PrototypeDeck.pptx in the same folder.
+/Users/NS/build-with-gemini/submission/prototype/CategoryDesk_PrototypeDeck.pdf (under 5 MB, 15 slides). Editable source: CategoryDesk_PrototypeDeck.pptx in the same folder.
 
 ## Placeholders to fill before submitting
-Still to fill: the demo video link and the social post link (PLACEHOLDER items above). The impact slots are filled; the hours-a-week figure is labelled assumption-based and the onboarding figure is a target, not a result.
+Still to fill: the demo video link, the social post link(s) and the judge passcode (pasted only in the form, never in this file). The impact slots are filled; the hours-a-week figure is labelled assumption-based and the onboarding figure is a target, not a result.
 
 ## Before you submit
-- Replace both PLACEHOLDER values.
+- Replace the PLACEHOLDER values (video link, post link; the passcode goes only in the form's field).
 - Open the live link in a private window to confirm it loads, and place one test call with the passcode.
 - Everything simulated is labelled in the deck: phone line (through the real Twilio protocol path), email outbox, synthetic data.
