@@ -308,7 +308,7 @@ def test_reschedule_rechecks_the_slot_inside_the_transaction():
 def test_quantities_are_range_checked_before_writes():
     for qty in (-1, 101):
         for name, arg in (("record_grn", "qty_received"), ("flag_short_shipment", "qty_actual"), ("update_dispatch", "qty_dispatched")):
-            r = call("harbor", name, cp="DRV-07", po_id="PO-2041", **{arg: qty}, confirmed=True)
+            r = call("harbor", name, cp="WH-01" if name == "record_grn" else "DRV-07", po_id="PO-2041", **{arg: qty}, confirmed=True)
             assert r["ok"] is False and "between 0 and 100" in r["error"], (name, qty)
     po = S().get("purchase_orders", "PO-2041")
     assert po["qty_received"] == 0 and po["status"] == "raised"

@@ -1,0 +1,11 @@
+node_modules
+src
+public
+*.md
+deploy.sh
+vite.config.ts
+tsconfig.json
+package.json
+package-lock.json
+index.html
+.gitignore

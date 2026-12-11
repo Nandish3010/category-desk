@@ -4,7 +4,7 @@
 
 Built for the *Build with Google Gemini* hackathon, track **Voice-Driven Agentic Workflow Automation**.
 
-**Live:** https://category-desk-32541678980.asia-south1.run.app (calls need a passcode from the team). **All data is synthetic** (an invented Indian pet-care retailer and an invented beauty retailer); nothing comes from a real company.
+**Live app:** https://category-desk-32541678980.asia-south1.run.app (live calls need the judge passcode from the submission form). **Overview site:** https://category-desk-site-32541678980.asia-south1.run.app **All data is synthetic** (an invented Indian pet-care retailer and an invented beauty retailer); nothing comes from a real company.
 
 | Agent | Role | Talks to | Voice |
 |---|---|---|---|

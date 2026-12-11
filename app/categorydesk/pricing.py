@@ -138,7 +138,7 @@ def vendor_contact(ops: Ops, vendor_id: str) -> str | None:
 def vendor_task_goal(g: dict[str, Any], vendor_name: str) -> str:
     f = g["vendor_funding"]
     return (f"Ask {vendor_name} to fund a price match on {g['name']}: the lowest competitor ({g['lowest_competitor']['name']}) sells it at Rs {f['match_price_inr']:.0f}, "
-            f"our price is Rs {g['our_price_inr']:.0f}. Matching leaves {g['match']['new_margin_pct']}% margin, below our {g['margin_floor_pct']:.0f}% floor. "
+            f"our price is Rs {g['our_price_inr']:.0f}. Matching would cut our margin well below what we can accept. "
             f"Ask for support of about Rs {f['per_unit_inr']:.1f} a unit for {f['weeks']} weeks (about Rs {f['weekly_inr']} a week at the expected volume). "
             "Do not agree any price change yourself; note what they offer and say the category manager will confirm.")  # fmt: skip
 

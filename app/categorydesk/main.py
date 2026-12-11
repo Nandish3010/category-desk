@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import agents, bus, config, db, gate, memory, preload, seed
+from . import agents, bus, config, db, gate, guard, memory, preload, seed
 from .growth import GrowthDataNotLoaded
 from .growth import service as growth_service
 from .growth.api import adsales_router
@@ -310,6 +310,8 @@ async def ws_call(ws: WebSocket):
         task = None
         if _str(start.get("task_id")):
             task = await asyncio.to_thread(st.get, "tasks", start["task_id"])
+            if task and (task.get("agent") != agent_id or task.get("counterparty_id") != cp["id"]):
+                task = None  # a task is only for its own agent and counterparty: its text goes into a prompt, so it cannot be pointed at another call
     except Exception:  # noqa: BLE001  a malformed start must never crash the handler
         log.exception("ws_call start handling failed")
         with contextlib.suppress(Exception):
@@ -331,7 +333,7 @@ async def ws_call(ws: WebSocket):
         return
     reserved, day = float(res["seconds"]), res["day"]
     ctx = CallContext(call_id=call_id, agent=agent_id, counterparty=cp, task=task, mode=settings.mode,
-                      allowed_tools=set(agents.tool_names(agent_id)), send=send)  # fmt: skip
+                      allowed_tools=set(guard.tools_for(agent_id, cp, agents.tool_names(agent_id))), send=send)  # fmt: skip
     started = time.monotonic()
     prior_status = task["status"] if task else None
     entry = None

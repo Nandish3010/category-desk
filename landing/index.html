@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Category Desk — four AI agents that run an e-commerce category, on the phone</title>
+<meta name="description" content="Four Gemini Live voice agents that run any e-commerce category: they onboard brands, negotiate with vendors, chase deliveries and grow sales, including across categories. Python guardrails decide every number; a human approves anything outside policy.">
+<meta name="theme-color" content="#FBFAF6">
+<meta property="og:title" content="Category Desk — four AI agents that run an e-commerce category, on the phone">
+<meta property="og:description" content="Four Gemini Live voice agents with Python guardrails. Built for the Build with Google Gemini hackathon.">
+<meta property="og:type" content="website">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<script src="/gate.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="top">
+  <div class="nav-in">
+    <a class="logo" href="#top" aria-label="Category Desk, home"><span class="logo-dots" aria-hidden="true"><i class="dot dot-beacon"></i><i class="dot dot-anchor"></i><i class="dot dot-compass"></i><i class="dot dot-harbor"></i></span>Category Desk</a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#how">How it works</a><a href="#problems">Problems</a><a href="#network">Cross-category</a><a href="#call">Hear a call</a><a href="#guardrails">Guardrails</a><a href="#numbers">Numbers</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-sm btn-fill" href="https://category-desk-32541678980.asia-south1.run.app" target="_blank" rel="noopener">Live demo</a>
+      <a class="btn btn-sm btn-line" href="https://github.com/Nandish3010/category-desk" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============ FILM (3D scroll film, desktop) ============ -->
+<section class="film" id="film" aria-label="Category Desk, a scroll film in eight shots">
+  <ol class="sr-only" aria-label="The eight shots"><li>Four AI agents that run an e-commerce category, on the phone.</li><li>Beacon onboards the brand and chases what’s missing.</li><li>Anchor remembers the vendor and holds the margin floor.</li><li>Compass turns ₹5 lakh into a plan.</li><li>The plan becomes a purchase order.</li><li>Harbor catches the shortfall. Meera decides in one tap.</li><li>Stock lands. Compass sells it.</li><li>Categories grow each other. Compass finds the links.</li></ol>
+  <div class="film-track" id="film-track">
+    <div class="film-pin" id="film-pin">
+      <div class="film-stage" id="film-stage"></div>
+      <div class="film-poster" aria-hidden="true"><p class="mono">Category Desk · Gemini Live voice agents</p><p class="film-poster-t">Four AI agents that run an e-commerce category, <em>on the phone.</em></p></div>
+      <div class="film-hero" id="film-hero">
+        <p class="mono film-eyebrow">Category Desk · Gemini Live voice agents</p>
+        <h1>Four AI agents that run an e-commerce category, <em>on the phone.</em></h1>
+        <div class="film-hero-cta">
+          <button class="btn btn-fill btn-lg" type="button" id="film-watch">Watch it work</button>
+          <a class="btn btn-line btn-lg" href="https://category-desk-32541678980.asia-south1.run.app" target="_blank" rel="noopener">Try the live demo</a>
+        </div>
+      </div>
+      <div class="film-hud" aria-hidden="true"><span class="mono film-num" id="film-num">01 / 08</span><span class="mono film-tag">Example: pet-care demo pack</span></div>
+      <div class="film-bar" aria-hidden="true"><i id="film-bar"></i></div>
+      <p class="film-sub" id="film-sub" aria-hidden="true">Four AI agents that run an e-commerce category, on the phone.</p>
+      <div class="film-end" id="film-end" inert>
+        <a class="btn btn-fill btn-lg" href="#problems">See how it works</a>
+        <a class="btn btn-line btn-lg" href="https://category-desk-32541678980.asia-south1.run.app" target="_blank" rel="noopener">Try the live demo</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HERO (fallback: phones, reduced motion, no WebGL) ============ -->
+<section class="hero" id="hero" aria-labelledby="hero-h">
+  <div class="hero-in">
+    <div class="hero-copy">
+      <p class="eyebrow mono">Category Desk · Gemini Live voice agents</p>
+      <h1 id="hero-h">Four AI agents that run an e-commerce category, <em>on the phone.</em></h1>
+      <p class="hero-lead">Beacon, Anchor, Compass and Harbor phone your brands and vendors, chase the paperwork, negotiate terms and bring stock in. Compass also links categories, so a phone sale can grow earphones. Each category's manager only approves.</p>
+      <div class="hero-cta">
+        <a class="btn btn-fill btn-lg" href="#how">Watch it work</a>
+        <a class="btn btn-line btn-lg" href="https://category-desk-32541678980.asia-south1.run.app" target="_blank" rel="noopener">Try the live demo</a>
+        <button class="btn btn-line btn-lg play-film" type="button" id="play-film">Play the 3D film</button>
+      </div>
+      <p class="fine">Works for any e-commerce category. The demo uses an invented Indian retailer; pet care is the example category pack. All data is synthetic.</p>
+    </div>
+    <div class="hero-vis">
+      <div class="dcard">
+        <div class="dcard-h"><span class="mono">The desk · live</span><span class="legend"><span><i class="lg lg-phone"></i>phone call</span><span><i class="lg lg-hand"></i>handoff</span><span><i class="lg lg-data"></i>data</span><span class="sig"><i class="lg-dot"></i>work moving</span></span></div>
+        <div id="hero-diagram" data-fit="width"></div>
+      </div>
+      <ul class="hero-mini" aria-label="The team">
+        <li><i class="dot dot-beacon"></i>Beacon <span>onboarding</span></li><li><i class="dot dot-anchor"></i>Anchor <span>key accounts</span></li><li><i class="dot dot-compass"></i>Compass <span>growth &amp; ads</span></li><li><i class="dot dot-harbor"></i>Harbor <span>inward &amp; stock</span></li><li><i class="dot dot-meera"></i>Meera <span>approves</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============ HOW IT WORKS (fallback: 2D pinned diagram or vertical steps) ============ -->
+<section class="how" id="how" aria-labelledby="how-h">
+  <div class="how-track" id="how-track">
+    <div class="how-pin" id="how-pin">
+      <div class="how-card">
+        <div class="how-left">
+          <h2 id="how-h" class="mono kicker-h">How it works</h2>
+          <p class="fine ex">Example from the pet-care demo pack</p>
+          <div class="how-copy" id="how-copy">
+            <p class="step-top"><span class="mono step-num" id="how-num">01 / 07</span><span class="mono step-kick" id="how-kicker"></span></p>
+            <h3 id="how-title"></h3>
+            <p class="step-line" id="how-line"></p>
+            <div class="acard" id="how-card"></div>
+          </div>
+          <div class="sdots" id="how-dots" role="group" aria-label="Jump to a step"></div>
+        </div>
+        <div class="how-right">
+          <div class="dcard-h"><span class="mono">The desk · live</span><span class="legend"><span><i class="lg lg-phone"></i>phone call</span><span><i class="lg lg-hand"></i>handoff</span><span><i class="lg lg-data"></i>data</span><span class="sig"><i class="lg-dot"></i>work moving</span></span></div>
+          <div id="how-diagram"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="wrap how-m"><p class="kicker mono">How it works</p><h2 class="sec-h">Seven steps, one piece of work.</h2><p class="fine">Example from the pet-care demo pack</p></div>
+  <ol class="how-list" id="how-list" aria-label="How it works, in 7 steps"></ol>
+</section>
+
+<!-- ============ DEMO VIDEO (hidden until data-youtube is set) ============ -->
+<section class="sec demo" id="demo" aria-labelledby="demo-h" hidden>
+  <div class="wrap">
+    <h2 id="demo-h" class="sec-h demo-h">Watch the 3-minute demo</h2>
+    <div id="demo-video" class="video" data-youtube=""></div>
+  </div>
+</section>
+
+<!-- ============ PROBLEMS ============ -->
+<section class="sec alt" id="problems" aria-labelledby="prob-h">
+  <div class="wrap">
+    <div class="prob-grid">
+      <div class="prob-head">
+        <p class="kicker mono">Problems, not profiles</p>
+        <h2 id="prob-h" class="sec-h">Give it a problem.</h2>
+        <p class="sec-p">Pick one. The diagram lights its route and shows what comes out. Examples from the pet-care demo pack.</p>
+        <p class="sec-p any">The same agents work for any category, with the words swapped per category pack. Pet care and beauty packs exist.</p>
+      </div>
+      <ul class="pchips" id="prob-list" aria-label="Pick a problem"></ul>
+      <div class="prob-out" aria-live="polite">
+        <p class="mono prob-label">Route</p>
+        <div class="route" id="prob-route"></div>
+        <p class="mono prob-label">What comes out</p>
+        <p class="out-t" id="prob-out"></p>
+      </div>
+      <div class="dcard prob-diagram"><div id="prob-diagram"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CROSS-CATEGORY NETWORK ============ -->
+<section class="sec" id="network" aria-labelledby="net-h">
+  <div class="wrap">
+    <p class="kicker mono">How it scales</p>
+    <h2 id="net-h" class="sec-h">Categories grow each other. <em>Compass finds the links.</em></h2>
+    <p class="sec-p">Every category has its own team and its own pack of vocabulary, checklists and margin floors. But shoppers do not stay in one category: someone who buys a phone often buys earphones next. Compass, the growth agent, reads those baskets, draws the links between categories and sells them: a bundle slot, a cross-sell ad slot for the other brand, a co-marketing deal, or a joint negotiation with Anchor.</p>
+    <div class="net" id="net">
+      <div class="net-stage" role="group" aria-label="Eight example categories linked to each other. Select a category to see its strongest links.">
+        <div class="net-plate" aria-hidden="true"></div>
+        <svg class="net-svg" aria-hidden="true" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="net-nodes"></div>
+        <p class="net-cap mono"><img src="/img/compass.webp" width="22" height="22" alt="" loading="lazy">Compass draws the links <span class="net-key"><i class="net-dot-key"></i>shoppers moving between categories</span></p>
+      </div>
+      <div class="net-panel" aria-live="polite"></div>
+    </div>
+    <p class="fine net-fine">Hover or tap a category. Links and percentages are illustrative examples of the plays Compass is built to propose, not measured results. Pet care and beauty are the packs in the demo today.</p>
+  </div>
+</section>
+<!-- ============ HEAR A CALL ============ -->
+<section class="sec" id="call" aria-labelledby="call-h">
+  <div class="wrap">
+    <p class="kicker mono">Hear a real call</p>
+    <h2 id="call-h" class="sec-h">Harbor, Karan ji and a shortage.</h2>
+    <p class="sec-p">A demo replay of a real test call, 11 Dec 2026. Lines, tool calls and results are taken from the test transcript; the waveform is illustrative.</p>
+    <div class="player" id="player">
+      <div class="player-bar">
+        <div class="tabs" role="tablist" aria-label="Choose a call">
+          <button role="tab" id="tab-harbor" aria-selected="true" aria-controls="player-body" data-call="harbor" type="button">Harbor · PawPure</button>
+          <button role="tab" id="tab-anchor" aria-selected="false" aria-controls="player-body" data-call="anchor" type="button" tabindex="-1">Anchor · Whiskerly</button>
+        </div>
+        <div class="ctrls">
+          <button class="btn btn-sm btn-fill" id="pl-play" type="button">Pause</button>
+          <button class="btn btn-sm btn-line" id="pl-restart" type="button">Restart</button>
+        </div>
+      </div>
+      <div class="player-body" id="player-body" role="tabpanel">
+        <div class="tx" aria-live="off">
+          <div class="tx-head mono"><span id="tx-meta">demo replay of a real test call, 11 Dec 2026</span><canvas id="wave" width="240" height="32" aria-hidden="true"></canvas></div>
+          <ol class="tx-lines" id="tx-lines"></ol>
+        </div>
+        <aside class="sys" aria-label="What the system did">
+          <p class="sys-h mono">System rail</p>
+          <div class="sys-items" id="sys-items"></div>
+          <div class="inbox" id="inbox"><p class="sys-h mono">Manager inbox</p><div class="inbox-empty mono" id="inbox-empty">nothing pending</div></div>
+        </aside>
+      </div>
+    </div>
+    <h3 class="sub-h">Meet the voices</h3>
+    <p class="sec-p">The four agents, once. Play the actual Gemini voice each one speaks with.</p>
+    <ul class="agent-cards" id="agent-cards"></ul>
+  </div>
+</section>
+
+<!-- ============ GUARDRAILS ============ -->
+<section class="sec alt" id="guardrails" aria-labelledby="trust-h">
+  <div class="wrap">
+    <p class="kicker mono">Trust and guardrails</p>
+    <h2 id="trust-h" class="sec-h">The model talks. <em>Python decides.</em></h2>
+    <p class="sec-p">Margins, ROI, prices, health scores, slot availability: computed by tools. The live checks scan each call for numbers spoken that appear in no tool result, caller turn or context. Result in the Harbor and Anchor calls: none. What the agents may never do on their own:</p>
+    <div class="tiles">
+      <article class="tile"><span class="mono tag">never</span><h3>Approve a brand</h3><p>Beacon walks the checklist and files a recommendation. A person approves the brand, never the agent.</p><p class="mono rule">meeting only when the documents are ready</p></article>
+      <article class="tile"><span class="mono tag">never</span><h3>Accept a short shipment over 10%</h3><p>The vendor can send 20 of 34 cartons. Harbor reads it back, does not agree, and the approval goes to Meera citing its rule.</p><p class="mono rule">inward.short_shipment_tolerance_pct · APR-66327D</p></article>
+      <article class="tile"><span class="mono tag">never</span><h3>Go below the 25% margin floor</h3><p>A Whiskerly price match would leave 18.9% against the 25% floor, so Anchor raises a vendor funding task instead of agreeing.</p><p class="mono rule">negotiation.margin_floor_pct</p></article>
+      <article class="tile"><span class="mono tag">never</span><h3>Book money without a yes</h3><p>A write needs a spoken yes after the read-back, and the tool refuses otherwise: "read back and get a yes first". Every price change goes to a manager.</p><p class="mono rule">pricing.manager_review</p></article>
+    </div>
+    <ul class="more-guards">
+      <li><b>No writes the caller never said.</b> A grounding guard in code checks that the facts of a write came from the caller's own words or a clear yes after read-back. Unsure in noise? Ask again, never guess.</li>
+      <li><b>Honest about being AI.</b> Asked "am I talking to a bot?", Anchor answered: "I'm an AI assistant from Category Desk, and I'm handling your work myself."</li>
+      <li><b>A timeline for every tool call.</b> Every tool call writes an event to the timeline. Every action can be undone from the console.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ NUMBERS ============ -->
+<section class="sec" id="numbers" aria-labelledby="num-h">
+  <div class="wrap">
+    <p class="kicker mono">Measured</p>
+    <h2 id="num-h" class="sec-h">Real numbers, <em>honest captions.</em></h2>
+    <div class="measured">
+      <div class="m-fig"><p class="m-big">≈ ₹12–16 <span>per completed phone call</span></p><p class="m-cav">Estimate: published Vertex AI and Twilio India prices (read 11 Dec 2026) × measured call seconds. ₹3–7 in the app, without a phone line.</p></div>
+      <div class="m-fig"><p class="m-big">Replies in ~1.5 s <span>1.0 s in 10 dB noise</span></p><p class="m-cav">Median, end of caller speech to first agent audio. Simulated phone line, Gemini Live on Vertex AI (asia-south1), 3 calls per level. Not a real PSTN call.</p></div>
+    </div>
+    <div class="stats" id="stats">
+      <div class="stat"><p class="num mono"><span data-count="4" data-fmt="0">4</span></p><p class="cap">voice agents: Compass, Beacon, Anchor, Harbor</p></div>
+      <div class="stat"><p class="num mono"><span data-count="6">6</span><small>/6</small></p><p class="cap">simulated phone calls completed their task (reschedule and short-shipment approval)</p></div>
+      <div class="stat"><p class="num mono">~<span data-count="326">326</span><small> ms</small></p><p class="cap">for the agent to stop talking when the caller interrupts, clean line</p></div>
+      <div class="stat"><p class="num mono"><span data-count="9">9</span></p><p class="cap">languages the vendor agents are built to mirror (English plus 8 Indian ones); live checks confirmed English, Kannada and Malayalam</p></div>
+      <div class="stat"><p class="num mono"><span data-count="205">205</span></p><p class="cap">automated test functions, run against both SQLite and a Firestore fake</p></div>
+    </div>
+    
+    <p class="fn mono" id="fn">* Simulated phone line: the real Twilio Media Streams protocol path and real Gemini Live on Vertex AI (asia-south1), with generated road and dock noise. 6 calls (3 clean, 3 at 10 dB), 12 turns per level. Latency is the median time from the caller finishing speaking to the first agent audio. Not a PSTN call; carrier transit and real handsets are not measured. Honest note: at 10 dB the interruption cleared the agent in 4 of 5 re-measure runs. Source: app/reports/telephony_latency.md.</p>
+  </div>
+</section>
+
+<!-- ============ STACK + ROADMAP ============ -->
+<section class="sec alt" id="stack" aria-labelledby="stack-h">
+  <div class="wrap">
+    <p class="kicker mono">Tech stack</p>
+    <h2 id="stack-h" class="sec-h">Gemini Live in the loop, <em>code in charge.</em></h2>
+    <figure class="arch">
+      <svg viewBox="0 0 1000 330" role="img" aria-labelledby="arch-t arch-d" xmlns="http://www.w3.org/2000/svg">
+        <title id="arch-t">Architecture</title>
+        <desc id="arch-d">Caller (browser mic or phone) connects to a FastAPI call engine, which talks to Gemini Live on Vertex AI and to tools and guardrails. Tools read and write Firestore, which feeds the command center.</desc>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#55636A"/></marker></defs>
+        <g class="a-box"><rect x="10" y="40" width="180" height="90" rx="14" /><text x="100" y="82">Caller</text><text class="s" x="100" y="106">browser mic · phone</text></g>
+        <g class="a-box c-compass"><rect x="270" y="40" width="200" height="90" rx="14" /><text x="370" y="82">Call engine</text><text class="s" x="370" y="106">FastAPI · /ws/call</text></g>
+        <g class="a-box c-harbor"><rect x="550" y="40" width="210" height="90" rx="14" /><text x="655" y="82">Gemini Live</text><text class="s" x="655" y="106">Vertex AI · asia-south1</text></g>
+        <g class="a-box c-anchor"><rect x="270" y="200" width="200" height="90" rx="14" /><text x="370" y="242">Tools + guardrails</text><text class="s" x="370" y="266">rules · grounding · approvals</text></g>
+        <g class="a-box c-beacon"><rect x="550" y="200" width="210" height="90" rx="14" /><text x="655" y="242">Firestore</text><text class="s" x="655" y="266">SQLite locally</text></g>
+        <g class="a-box c-ok"><rect x="820" y="200" width="170" height="90" rx="14" /><text x="905" y="242">Command center</text><text class="s" x="905" y="266">/ws/events</text></g>
+        <g class="a-box"><rect x="820" y="40" width="170" height="90" rx="14" /><text x="905" y="82">Gemini Flash</text><text class="s" x="905" y="106">memory notes, briefs</text></g>
+        <g class="a-arr" marker-start="url(#ah)" marker-end="url(#ah)"><path d="M190 85H268"/><path d="M470 85H548"/><path d="M370 130V198"/><path d="M470 245H548"/><path d="M760 245H818"/><path d="M760 85H818" /></g>
+        <g class="a-pk"><circle r="5" fill="#F26B4F"><animateMotion dur="3s" repeatCount="indefinite" path="M190 85H548"/></circle><circle r="5" fill="#F26B4F"><animateMotion dur="3s" begin="1s" repeatCount="indefinite" path="M370 130V198H760"/></circle><circle r="5" fill="#F26B4F"><animateMotion dur="3s" begin="2s" repeatCount="indefinite" path="M470 245H990"/></circle></g>
+      </svg>
+      <figcaption class="mono">Phone path: Twilio Media Streams (<code>/twilio/stream</code>, Exotel variant) runs the same agents; exercised in a simulated phone line, not a live PSTN number.</figcaption>
+    </figure>
+    <ul class="stack-chips mono">
+      <li>Gemini Live <code>gemini-3.8-live</code></li><li>Vertex AI · asia-south1</li><li>Gemini Flash</li><li>Python · FastAPI</li><li>Firestore</li><li>Cloud Run</li><li>Twilio Media Streams</li>
+    </ul>
+    <h3 class="sub-h" id="roadmap">What is built, and what is planned</h3>
+    <div class="cols">
+      <article class="col"><h3 class="mono" style="--c:var(--ok)">Now · built</h3><ul>
+        <li>Four Gemini Live voice agents on Vertex AI</li><li>Python guardrails, read-back, manager approvals</li><li>Vendor relationship memory and health score</li><li>Command center, Firestore and Cloud Run</li><li>Pet-care and beauty category packs</li><li>Twilio Media Streams bridge, tested on a simulated line</li></ul></article>
+      <article class="col"><h3 class="mono" style="--c:var(--harbor)">Next · plan</h3><ul>
+        <li>Measure on a real Twilio or Exotel number with real handsets</li><li>Growth dataset for the beauty pack</li><li>Real email send for brand deal confirmations (an outbox in the console today)</li><li>Larger barge-in sample at 10 dB noise</li><li>Cross-category link finder for Compass (the plays shown above are a design, with illustrative numbers)</li></ul></article>
+      <article class="col"><h3 class="mono" style="--c:var(--compass)">Later · plan</h3><ul>
+        <li>More category packs, copied from a pack module</li><li>Cloud Tasks for scheduled follow-ups</li><li>Merge into CategoryOS</li></ul></article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TRY IT ============ -->
+<section class="sec" id="try" aria-labelledby="try-h">
+  <div class="wrap">
+    <p class="kicker mono">Try it</p>
+    <h2 id="try-h" class="sec-h">Pick up the phone <em>yourself.</em></h2>
+    <div class="try-grid">
+      <div class="try-ctas">
+        <a class="btn btn-fill btn-lg" href="https://category-desk-32541678980.asia-south1.run.app" target="_blank" rel="noopener">Try the live demo</a>
+        <p class="fine mono">passcode shared with judges</p>
+        <a class="btn btn-line btn-lg" href="https://github.com/Nandish3010/category-desk" target="_blank" rel="noopener">View on GitHub</a>
+        <p class="fine">All data is synthetic: an invented Indian pet-care retailer and an invented beauty retailer.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p>Built for <b>Hack2skill · Build with Google Gemini</b>, track Voice-Driven Agentic Workflow Automation.</p>
+    <p class="fine">Avatars generated with Gemini 3.1 Flash Image on Vertex AI in one shared 3D animated-film style. Compass (Meera) and Anchor (Arjun) are the team's original characters; Beacon and Harbor are new. Voices are built-in Gemini voices (Compass Sulafat, Beacon Kore, Anchor Puck, Harbor Charon).</p>
+    <p class="fine">All data is synthetic. Replayed calls are real test calls against Gemini Live; names are invented.</p>
+  </div>
+</footer>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# Upload only what the Dockerfile needs: Dockerfile, nginx.conf, dist/
+/node_modules/
+/src/
+/public/
+/screenshots/
+/*.md
+/*.ts
+/*.json
+/index.html
+/deploy.sh
+/.git/
+/.gitignore
+/.dockerignore

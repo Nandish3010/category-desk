@@ -49,7 +49,7 @@ def test_every_write_refuses_without_confirmation():
     before = (S().find("purchase_orders"), S().find("terms"),
               S().find("brand_applications"), S().find("tasks"))  # fmt: skip
     for who, name, args in cases:
-        r = call(who, name, **args)
+        r = call(who, name, cp="MGR-01" if who == "compass" else "WH-01" if name == "record_grn" else "DRV-07", **args)  # each write by the role that owns it
         assert r["ok"] is False and "read back and get a yes first" in r["error"], name
     after = (S().find("purchase_orders"), S().find("terms"),
              S().find("brand_applications"), S().find("tasks"))  # fmt: skip
@@ -111,16 +111,17 @@ def test_update_dispatch_notify_grn():
     r = call("harbor", "notify_warehouse", po_id="PO-2041", message="Slot moved", confirmed=True)
     t = S().one("tasks", {"id": r["task_id"]})
     assert t["counterparty_id"] == "WH-01"
-    r = call("harbor", "record_grn", po_id="PO-2041", qty_received=98, confirmed=True)
+    r = call("harbor", "record_grn", cp="WH-01", po_id="PO-2041", qty_received=98, confirmed=True)  # the GRN is the warehouse lead's act
     assert r["ok"] and po()["status"] == "grn_done" and po()["qty_received"] == 98
-    r = call("harbor", "record_grn", po_id="PO-2038", qty_received=30, confirmed=True)
+    r = call("harbor", "record_grn", cp="WH-01", po_id="PO-2038", qty_received=30, confirmed=True)
     assert r["approval_required"]
 
 
 def test_anchor_flow():
     t = call("anchor", "get_vendor_terms", cp="PAWPURE", vendor="PawPure")
     assert t["terms"]["margin_pct"] == 22 and t["terms"]["credit_days"] == 45
-    assert call("anchor", "get_targets")["targets"]["margin_floor_pct"] == 25
+    assert call("anchor", "get_targets", cp="MGR-01")["targets"]["margin_floor_pct"] == 25
+    assert "margin_floor_pct" not in call("anchor", "get_targets")["targets"]  # a vendor-facing call never gets the floor
     ev = call("anchor", "evaluate_offer", vendor="V-PAW", margin_pct=26, credit_days=45, moq_units=400, promo_funding_pct=5)
     assert ev["within_limits"] is False and ev["violations"][0]["rule"] == "negotiation.max_credit_days"
     r = call("anchor", "record_agreement", vendor="V-PAW", margin_pct=26, credit_days=45, moq_units=400,

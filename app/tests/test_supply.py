@@ -115,7 +115,7 @@ def test_risk_list_is_ranked_and_counts_stock_on_order():
 
 def test_a_short_shipment_grn_adds_stock_and_removes_the_inbound():
     before = row("MUN-L1")
-    call("harbor", "record_grn", cp="DRV-07", po_id="PO-2040", qty_received=80, confirmed=True)
+    call("harbor", "record_grn", cp="WH-01", po_id="PO-2040", qty_received=80, confirmed=True)
     after = row("MUN-L1")
     assert after["inbound_units"] == 0 and after["on_hand_units"] == before["on_hand_units"] + 480
 
@@ -305,7 +305,7 @@ def test_price_gap_report_picks_a_sensible_action_for_each_case():
     funding = _g("WHI-T1")
     assert funding["match"]["below_margin_floor"] and funding["vendor_funding"]["per_unit_inr"] == pytest.approx(16.5, abs=0.1)
     assert funding["vendor_ask"]["agent"] == "anchor" and funding["vendor_ask"]["counterparty_id"] == "V-WHI"
-    assert "floor" in funding["vendor_ask"]["task_goal"] and "Do not agree" in funding["vendor_ask"]["task_goal"]
+    assert "floor" not in funding["vendor_ask"]["task_goal"] and "Do not agree" in funding["vendor_ask"]["task_goal"]
     stock_short = _g("MUN-L2")  # costlier, but it is about to run out: do not discount
     assert stock_short["stock_is_short"] and "restock" in " ".join(stock_short["reasoning"]).lower()
     assert _g("PAW-T1")["match"]["weekly_margin_change_inr"] > 0 and _g("MUN-T1")["match"]["weekly_margin_change_inr"] < 0

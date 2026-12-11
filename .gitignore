@@ -31,3 +31,8 @@ video/out/
 video/raw/
 video/public/calls/
 video/public/cc/
+
+# landing build output and local screenshots
+landing/node_modules/
+landing/dist/
+landing/screenshots/

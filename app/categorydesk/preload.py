@@ -11,7 +11,7 @@ import re
 from datetime import date, timedelta
 from typing import Any
 
-from . import performance, rules
+from . import performance, rules, untrusted
 from . import relationships as rel
 from .store import get_store
 
@@ -50,8 +50,8 @@ def po_context(cp: dict, task_goal: str = "") -> str:
     lines = [
         "The call is about this purchase order. You already know it: NEVER ask for the PO number; refer to it naturally "
         "(the items and the slot time). Do not call get_po or get_free_slots unless something changed during the call.",
-        f"- PO {po['id']} from {vendor['name'] if vendor else po['vendor_id']}: {po['items']}; {po['qty_ordered']} cartons ordered, "
-        f"{po['qty_dispatched']} dispatched so far, status {po['status']}; vehicle {po['vehicle_no'] or 'unknown'}; ETA {po['eta']}.",
+        f"- PO {po['id']} from {untrusted.clean(vendor['name'] if vendor else po['vendor_id'], 80)}: {untrusted.clean(po['items'], 160)}; {po['qty_ordered']} cartons ordered, "
+        f"{po['qty_dispatched']} dispatched so far, status {po['status']}; vehicle {untrusted.clean(po['vehicle_no'] or 'unknown', 24)}; ETA {untrusted.clean(po['eta'], 32)}.",
         f"- Booked dock slot: {slot['start']}-{slot['end']} on {slot['date']} (slot id {slot['id']})." if slot else "- No dock slot booked yet.",
         "- Free dock slots on that day (offer ONLY these, by their TIME; ids are for the tool only): "
         + (", ".join(f"{s['start']} (id {s['id']})" for s in free) or "none") + ".",
@@ -82,11 +82,12 @@ def anchor_context(cp: dict) -> str:
         f"- Current terms: {terms['margin_pct']}% margin, {terms['credit_days']} credit days, MOQ {terms['moq_units']}, promo funding "
         f"{terms['promo_funding_pct']}% (status {terms['status']}).",
         "- Latest offers: " + "; ".join(f"{o['by']}: {o['margin_pct']}% / {o['credit_days']}d / MOQ {o['moq_units']} / promo {o['promo_funding_pct']}%" for o in offers),
-        f"- Playbook: margin target {neg['margin_target_pct']}%, floor {neg['margin_floor_pct']}%, max credit {neg['max_credit_days']} days, MOQ ceiling "
-        f"{neg['moq_ceiling_units']}, promo funding target {neg['promo_funding_target_pct']}%. Gap to target margin: {gap} points.",
+        f"- Playbook: margin target {neg['margin_target_pct']}%, max credit {neg['max_credit_days']} days, MOQ ceiling "
+        f"{neg['moq_ceiling_units']}, promo funding target {neg['promo_funding_target_pct']}%. Gap to target margin: {gap} points. "
+        "The lowest margin we can accept is deliberately NOT given to you: the tools decide it (evaluate_offer, record_agreement) and you can neither state nor guess it.",
         f"- Your opening ask: margin {neg['margin_target_pct']}% with the payment days as they are today. Put THAT on the table first (not the current terms), after a short warm-up and once they are ready to talk.",
         "How to negotiate: open at our margin target and at the current credit days, and do not volunteer any of the following. Trade ONLY when they push, "
-        "one small item at a time, and always ask for margin in return: " + levers + ". Never say the floor, the target or these numbers as 'playbook'; "
+        "one small item at a time, and always ask for margin in return: " + levers + ". Never say the target or these numbers as 'playbook'; "
         "say 'our policy allows up to' only for the payment days. Run evaluate_offer on every number they put on the table and follow its next_move "
         "(never accept their first counter). Log what each side gives with log_concession; use get_trade_levers only when you must give something. "
         "Never burn the relationship to win a point; thank them for each yes. The closing recap comes only from the recorded agreement.",
@@ -120,7 +121,7 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
     if cp.get("kind") == "manager":
         return ""
     st = get_store()
-    parts = [rel.summary_text(cp["id"], st)]
+    parts = [untrusted.block("relationship record", rel.summary_text(cp["id"], st))]
     vendor_facing = cp.get("kind") in ("vendor", "brand") and cp.get("org_id")
     if vendor_facing:
         vid = cp["org_id"]
@@ -132,7 +133,7 @@ def relationship_context(agent_id: str, cp: dict, call_id: str | None) -> str:
             parts.append("This vendor is below our delivery targets: after the order business, discuss their delivery performance as described above (one number, the cause, "
                          "one corrective action with a date). Do NOT do the insight exchange on this call, and do not share any insight.")
         if pick:
-            parts.append(f"Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): {pick['text']} "
+            parts.append(f"Insight to share this call (checked true and safe; share only this, in your own words, once, at a natural moment): {untrusted.clean(pick['text'], 300)} "
                          "The moment you share it, call share_insight(vendor) once: that records it as shared.")
         parts.append(f"Then ask them for one insight back, naturally: {rel.TAG_ASKS[tag]}. When they answer, save it with log_vendor_insight (tag {tag}).")
         r = rel.readiness(vid, st)

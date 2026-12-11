@@ -290,20 +290,27 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
             v = args[p["name"]]
             t = hints.get(p["name"], str)
             if t is int and isinstance(v, float):
+                if v != v or v in (float("inf"), float("-inf")):  # NaN / infinity can never be a quantity
+                    result = {"ok": False, "error": f"{p['name']} is not a valid number; ask the caller to say it again. Nothing was recorded."}
+                    ctx.tool_calls.append({"name": name, "args": args, "result": result})
+                    return result
                 v = int(v)
             elif t is bool and isinstance(v, str):
                 v = v.strip().lower() in ("true", "yes", "1")
             kwargs[p["name"]] = v
-    guard = None
-    if spec.write and ctx.require_evidence and kwargs.get("confirmed"):
+    from .. import guard as access
+
+    guard = access.check_call(ctx, name, kwargs)  # role, ownership, ranges, cleaned free text: decided here, never by the model
+    if guard is None and spec.write and kwargs.get("confirmed") and (
+            ctx.require_evidence or (ctx.mode == "live" and name in access.STRICT_MANAGER_WRITES)):
         from .. import grounding
 
-        guard = grounding.check_write(ctx, name, kwargs)
-    elif name in ("log_promise", "log_concession") and ctx.require_evidence:
+        guard = grounding.check_write(ctx, name, kwargs)  # a write needs the caller's own words and a clear yes (manager writes too, on live calls)
+    elif guard is None and name in ("log_promise", "log_concession") and ctx.require_evidence:
         from .. import grounding
 
         guard = grounding.check_promise(ctx, kwargs)
-    elif name == "end_call" and ctx.require_evidence:
+    elif guard is None and name == "end_call" and ctx.require_evidence:
         from .. import grounding
 
         guard = grounding.check_end_call(ctx)
@@ -325,11 +332,12 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
     title = result.pop("_title", None) or _default_title(name, kwargs)
     etype = result.pop("_event_type", None) or ("write" if undo else "tool")
     payload = {"args": kwargs, "result": result}
-    log_event(ctx.call_id, ctx.agent, etype, title, payload, undo)
+    log_event(ctx.call_id, ctx.agent, etype, title, payload, undo)  # the manager's timeline keeps the full result
     if etype in ("write", "approval") or spec.write:
         bus.publish({"type": "state_changed"})
-    ctx.tool_calls.append({"name": name, "args": kwargs, "result": result})
-    return result
+    shown = access.scrub_result(ctx, result)  # the model on a vendor-facing call never sees the floor or the walk-away price
+    ctx.tool_calls.append({"name": name, "args": kwargs, "result": shown})
+    return shown
 
 
 def _default_title(name: str, kwargs: dict) -> str:

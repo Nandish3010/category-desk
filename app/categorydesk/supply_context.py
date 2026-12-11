@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from . import pricing, replenishment
+from . import pricing, replenishment, untrusted
 from .store import get_store
 
 COMPASS_GUIDE = """\
@@ -57,7 +57,7 @@ def harbor_po_context(po: dict) -> str:
         return ""
     today = replenishment.today()
     cal = ", ".join(f"{(today + timedelta(days=i)).strftime('%A')} {(today + timedelta(days=i)).isoformat()}" for i in range(0, 10))
-    lines = "; ".join(f"{ln['name']}: {ln['cartons']} cartons ({ln['units']} units)" for ln in sp["lines"])
+    lines = "; ".join(f"{untrusted.clean(ln['name'], 80)}: {ln['cartons']} cartons ({ln['units']} units)" for ln in sp["lines"])
     state = "still a draft" if po["status"] == "draft" else f"submitted (status {po['status']})"
     return "\n".join([
         f"REPLENISHMENT ORDER CONFIRMATION (this PO was raised by the category team's stock planning; it is {state}):",

@@ -126,7 +126,7 @@ def test_no_competitor_data_enforced_on_a_vendor_call():
                        ("meeting_brief", {"vendor": "V-WHI"}), ("get_vendor_terms", {"vendor": "V-WHI"}),
                        ("get_trade_levers", {"vendor": "V-MUN", "margin_pct": 24})):  # fmt: skip
         r = run_tool(ctx, name, args)
-        assert r["ok"] is False and "another brand" in r["error"], name
+        assert r["ok"] is False and ("another brand" in r["error"] or (name == "meeting_brief" and r.get("access_denied"))), name
     assert run_tool(ctx, "get_vendor_terms", {"vendor": "V-PAW"})["ok"]
     assert not S().find("insights", {"vendor_id": "V-WHI", "direction": "shared", "call_id": "CALL-X"})
 
@@ -163,18 +163,18 @@ def test_readiness_verdicts():
     assert rel.readiness("V-MUN")["verdict"] == "needs_attention"
     r = rel.readiness("V-PAW")
     assert r["verdict"] == "not_yet" and not r["propose_meeting"]
-    assert call("anchor", "relationship_readiness", vendor="V-WHI")["propose_meeting"] is True
+    assert call("anchor", "relationship_readiness", cp="V-WHI", vendor="V-WHI")["propose_meeting"] is True
 
 
 def test_propose_meeting_needs_confirmation_and_is_undoable():
     args = {"vendor": "V-WHI", "purpose": "annual plan", "slot": "Tuesday 16 Dec, 4 pm"}
-    r = call("anchor", "propose_leadership_meeting", **args)
+    r = call("anchor", "propose_leadership_meeting", cp="V-WHI", **args)
     assert r["ok"] is False and "read back and get a yes first" in r["error"]
     assert not S().find("meetings") and not [t for t in S().find("tasks") if "leadership meeting" in t["goal"]]
-    r = call("anchor", "propose_leadership_meeting", confirmed=True, **args)
+    r = call("anchor", "propose_leadership_meeting", cp="V-WHI", confirmed=True, **args)
     assert r["ok"] and S().get("meetings", r["meeting_id"])["status"] == "scheduled"
     assert any("leadership meeting with Whiskerly" in t["goal"] for t in S().find("tasks"))
-    again = call("anchor", "propose_leadership_meeting", confirmed=True, **args)
+    again = call("anchor", "propose_leadership_meeting", cp="V-WHI", confirmed=True, **args)
     assert again["ok"] is False and "already planned" in again["error"]
     assert rel.readiness("V-WHI")["propose_meeting"] is False
     ev = S().one("events", {"type": "write"}, order_by="id", desc=True)
@@ -188,7 +188,7 @@ def test_meeting_brief_numbers_and_text():
     assert "PawPure" not in str(facts) and "Munchkin" not in str(facts)  # nothing about other brands leaks into a brief
     r = call("compass", "meeting_brief", cp="MGR-01", vendor="V-WHI")
     assert r["ok"] and len(r["how_to_impress"]["three_numbers"]) == 3 and r["how_to_impress"]["pitfalls"]
-    m = call("anchor", "propose_leadership_meeting", vendor="V-WHI", purpose="plan", slot="Fri 5 pm", confirmed=True)
+    m = call("anchor", "propose_leadership_meeting", cp="V-WHI", vendor="V-WHI", purpose="plan", slot="Fri 5 pm", confirmed=True)
     out = rel.get_brief("V-WHI")
     assert out["meeting"]["id"] == m["meeting_id"] and out["brief"]["how_to_impress"]
     assert S().get("meetings", m["meeting_id"])["brief"]["headline"]  # cached on the meeting row
@@ -332,7 +332,7 @@ def test_rest_relationship_card_and_brief():
         br = next(x for x in cards if x["counterparty"]["id"] == "BR-02")
         assert br["health"]["score"] < 50 and br["promises_open"]["ours"] and len(br["interactions"]) == 2
         assert c.get("/api/relationships/NOPE").status_code == 404
-        m = call("anchor", "propose_leadership_meeting", vendor="V-WHI", purpose="plan", slot="Fri 5 pm", confirmed=True)
+        m = call("anchor", "propose_leadership_meeting", cp="V-WHI", vendor="V-WHI", purpose="plan", slot="Fri 5 pm", confirmed=True)
         card = c.get("/api/relationships/V-WHI").json()
         assert card["next_meeting"]["id"] == m["meeting_id"]
         b = c.get(f"/api/meetings/{m['meeting_id']}/brief").json()

@@ -113,7 +113,7 @@
       (a.outbox || []).length ? (a.outbox || []).map((m) => h('div', { class: 'gmsg' },
         h('b', {}, m.subject), h('div', { class: 'gnote' }, `to ${m.to_name} · ${new Date(m.created_ts).toLocaleString('en-IN')} · ${m.minutes_after_call_end} min after the call ended · `, tag(m.status, m.status === 'confirmed' ? 'green' : m.status === 'expired' ? 'maroon' : 'amber')),
         h('pre', { class: 'gnote', style: 'white-space:pre-wrap;margin:6px 0' }, m.body),
-        m.confirm_path && m.status === 'sent' ? h('a', { href: m.confirm_path, target: '_blank', rel: 'noopener' }, 'Open the confirm link (as the brand would)') : null))
+        m.confirm_path && /^\/(?!\/)/.test(String(m.confirm_path)) && m.status === 'sent' ?  /* same-site path only: never a javascript: or external URL */ h('a', { href: m.confirm_path, target: '_blank', rel: 'noopener' }, 'Open the confirm link (as the brand would)') : null))
         : h('div', { class: 'gnote' }, 'No emails yet. After a spoken yes the slots are held, and the deal summary lands here within minutes of the call ending. The brand confirms with the link to book them (48 hour hold).')));
     const names = Object.entries(a.sold_by_brand || {});
     if (names.length) b.append(h('div', { class: 'gnote' }, 'Sold so far: ' + names.map(([k, v]) => `${k} ${inr(v)}`).join(' · ')));

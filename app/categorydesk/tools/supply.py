@@ -333,7 +333,9 @@ def confirm_po_with_vendor(ctx: CallContext, po_id: str, qty_cartons: int, dispa
     pid = po_id.strip().upper()
     po, sp = ops.get("purchase_orders", pid), ops.get("supply_pos", pid)
     cp = ctx.counterparty or {}
-    if not po or not sp or (cp.get("org_id") and po["vendor_id"] != cp["org_id"] and cp.get("kind") in ("vendor", "brand", "driver")):
+    if cp.get("kind") not in ("vendor", "brand", "driver") or cp.get("org_id") != (po or {}).get("vendor_id"):
+        return {"ok": False, "error": f"No replenishment purchase order {po_id}."}  # only the vendor's own people log what the vendor said
+    if not po or not sp:
         return {"ok": False, "error": f"No replenishment purchase order {po_id}."}  # another vendor's PO looks like a missing one
     if sp["status"] not in ("submitted", "vendor_confirmed", "vendor_differs"):
         return {"ok": False, "error": f"{pid} has not been submitted to the vendor yet (status {sp['status']}), so there is nothing for them to confirm."}

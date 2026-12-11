@@ -53,7 +53,7 @@
     try {
       if (btn.op === 'open_call') return openCall(btn.agent, btn.counterparty_id);
       if (btn.op === 'open_view') { const t = document.querySelector(`#viewTabs button[data-view="${btn.view}"]`); if (t) t.click(); return; }
-      if (btn.op === 'link') { window.open(btn.href, '_blank', 'noopener'); return; }
+      if (btn.op === 'link') { if (/^\/(?!\/)/.test(String(btn.href || ''))) window.open(btn.href, '_blank', 'noopener'); return; } /* same-site paths only */
       if (!mutating) return;
       busy.add(key); if (el) el.disabled = true;
       if (btn.op === 'undo') await api('POST', `/api/events/${btn.event_id}/undo`);

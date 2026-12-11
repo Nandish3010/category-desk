@@ -187,6 +187,12 @@ def propose_leadership_meeting(ctx: CallContext, vendor: str, purpose: str, slot
                 "_title": f"propose_leadership_meeting {v['name'] if v else vendor_id}: agreed {slot}"}  # fmt: skip
     if existing:
         return {"ok": False, "error": f"A leadership meeting is already planned: {existing[0]['slot']}.", "meeting_id": existing[0]["id"]}
+    if (ctx.counterparty or {}).get("kind") in ("vendor", "brand") :
+        r = rel.readiness(vendor_id)  # decided in Python: a caller cannot talk the agent into booking a senior's time
+        if not (r.get("ok") and r.get("propose_meeting")):
+            return {"ok": False, "not_ready": True,
+                    "error": "A leadership meeting is not warranted for this relationship right now (the relationship check says so). Do not book it and do not promise it: "
+                             "say you will raise it with the category manager and log that as our promise. Nothing was recorded."}
     mid, tid = db.new_id("MTG"), db.new_id("TSK")
     st.put("meetings", {"id": mid, "vendor_id": vendor_id, "purpose": purpose, "slot": slot, "status": "scheduled",
                         "call_id": ctx.call_id, "brief": None, "ts": db.now()})  # fmt: skip

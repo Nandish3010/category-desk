@@ -262,7 +262,7 @@ def build_asset_package(brand: str, budget_inr: int | None = None, smaller_test:
                                   "status": "draft", "created_ts": db.now(), "booked_ts": None})  # fmt: skip
     pr = pkg["pricing"]
     out = {"ok": True, **{k: v for k, v in pkg.items() if k not in ("price", "pricing")}}
-    out["items"] = [{k: v for k, v in i.items() if k != "floor_inr"} for i in pkg["items"]]  # floors stay private to Python
+    out["items"] = [{k: v for k, v in i.items() if k not in ("floor_inr", "rate_inr")} for i in pkg["items"]]  # floors and rate card stay private to Python
     # the model sees the type, the opening price and the aim-to-close price; never the walk-away or the rate card
     out["brand_type"] = {"type": pr["type"], "reasons": pr["reasons"], "pitch_style": pr["pitch_style"],
                          "contact_role": calc.contact_role(st.get("counterparties", b.get("mkt_counterparty_id") or ""))}  # fmt: skip

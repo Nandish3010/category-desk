@@ -100,21 +100,40 @@ function modal(kids, onEsc) {
   wrap.close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
   return wrap;
 }
+/* Plain-English call problems, shown under the Call button (not a vanishing toast). kind: bad | info */
+function showCallNote(title, body, kind) {
+  const n = $('callNote'); if (!n) return;
+  n.hidden = false; n.className = 'callnote ' + (kind || 'bad');
+  clear(n).append(h('b', {}, title), h('span', { class: 'cn-do' }, body),
+    h('button', { class: 'cn-x', type: 'button', 'aria-label': 'Dismiss', onclick: () => { n.hidden = true; } }, '×'));
+  n.setAttribute('role', kind === 'info' ? 'status' : 'alert');
+}
+/* Map the server's call-start errors (gate.MESSAGES, ws_call) to what the judge should do next */
+function explainCallError(msg) {
+  const m = String(msg || '');
+  if (/too many wrong passcodes/i.test(m)) return ['Too many wrong passcodes', 'Wait about 10 minutes, then enter the passcode from the submission form again. Copy it exactly.'];
+  if (/passcode/i.test(m) && !/configured/i.test(m)) return ['That passcode was not accepted', 'Use Enter passcode in the Start here bar (or press Call again) and type the judge passcode from the submission form.'];
+  if (/no demo passcode configured/i.test(m)) return ['Calls are switched off on this deployment', 'The demo passcode is not set on the server, so live calls are disabled. Please contact the team that submitted this project.'];
+  if (/line is busy|too many calls/i.test(m)) return ['All 3 call lines are busy', 'Other judges are on calls right now. Wait a minute or two and press Call again. A line frees up as soon as someone hangs up.'];
+  if (/daily call budget/i.test(m)) return ["Today's live call budget is used up", 'To keep costs under control the demo allows a fixed number of call minutes per day. It resets tomorrow (UTC). You can still read the dashboard, approvals and past call memories.'];
+  if (/unknown agent or counterparty/i.test(m)) return ['That agent or contact is not available', 'Reload the page, pick an agent and a counterparty again, then press Call.'];
+  if (/no start message/i.test(m)) return ['The call did not start', 'The connection was too slow to begin. Check your network and press Call again.'];
+  return ['The call could not start', (m || 'Something went wrong on the server.') + ' Wait a few seconds and press Call again; if it keeps failing, reload the page.'];
+}
 function askPasscode(err) {
   return new Promise((resolve) => {
     let wrap;
     const done = (v) => { wrap.close(); resolve(v); };
     const input = h('input', { type: 'password', placeholder: 'Passcode', autocomplete: 'off', 'aria-label': 'Demo passcode', 'aria-describedby': 'pmErr' });
     wrap = modal([
-      h('h3', { id: 'pmT' }, 'Passcode needed'),
-      h('p', {}, "Calls use Google Cloud credits, so they're passcode-protected. ", h('b', {}, 'Judges: use the passcode from the submission form.')),
-      h('p', { class: 'pm-sub' }, 'Reading the dashboard and replaying a recorded call never need it.'),
+      h('h3', { id: 'pmT' }, 'Enter the judge passcode'),
+      h('p', {}, h('b', {}, 'The passcode is in the submission form.'), ' Paste it below to place live calls with the agents.'),
+      h('p', { class: 'pm-sub' }, 'Live calls use Google Cloud credits, so they are passcode-protected. Reading the dashboard never needs it.'),
       h('form', { class: 'pm-form', onsubmit: (e) => { e.preventDefault(); done(input.value.trim()); } }, input,
         h('div', { id: 'pmErr', class: 'pm-err', role: 'alert' }, err || ''),
         h('div', { class: 'pm-acts' },
           h('button', { class: 'btn primary', type: 'submit' }, 'Unlock'),
-          h('button', { class: 'btn', type: 'button', onclick: () => done('') }, 'Not now'),
-          window.CDJudge ? h('button', { class: 'btn pm-link', type: 'button', onclick: () => { done(''); window.CDJudge.replay(); } }, '▶ Replay a real call instead') : null)),
+          h('button', { class: 'btn', type: 'button', onclick: () => done('') }, 'Not now'))),
     ], () => done(''));
     wrap.firstChild.setAttribute('aria-labelledby', 'pmT');
     setTimeout(() => input.focus(), 30);
@@ -136,15 +155,18 @@ async function ensurePasscode() {
   let p = getPass(), err = '';
   for (let i = 0; i < 4; i++) {
     if (p) {
-      const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: p }) }).then((x) => x.json()).catch(() => ({}));
+      const resp = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: p }) }).catch(() => null);
+      const r = resp ? await resp.json().catch(() => ({})) : {};
       if (r.ok) { localStorage.setItem('cd_passcode', p); return p; }
       localStorage.removeItem('cd_passcode');
-      err = 'That passcode was not accepted. Check the one on the submission form and try again.';
+      if (resp && resp.status === 429) { C.issue = true; showCallNote(...explainCallError('Too many wrong passcodes')); toast('Too many wrong passcodes. Try again in a few minutes.'); throw new Error('Passcode locked out'); }
+      if (!resp) err = 'Could not reach the server to check the passcode. Check your connection and try again.';
+      else err = 'That passcode was not accepted. Check the one on the submission form and try again.';
     }
     p = await askPasscode(err);
     if (!p) break;
   }
-  toast('Passcode needed: the console is read-only without it. You can still replay a recorded call.', 'error');
+  toast('Passcode needed: the console is read-only without it. The passcode is in the submission form.', 'error');
   throw new Error('Demo passcode required');
 }
 async function api(method, path, body) {
@@ -430,7 +452,7 @@ function renderLatency() {
   const last = C.lat[C.lat.length - 1]; const avg = Math.round(C.lat.reduce((a, b) => a + b, 0) / C.lat.length);
   $('latChip').textContent = `latency ${Math.round(last)} ms (avg ${avg})`;
 }
-$('callBtn').addEventListener('click', () => (C.phase === 'idle' ? (window.CDJudge && window.CDJudge.active() ? toast('A replay is playing. Stop it to place a live call.', 'info') : startCall()) : C.phase === 'live' ? endCall() : null));
+$('callBtn').addEventListener('click', () => (C.phase === 'idle' ? startCall() : C.phase === 'live' ? endCall() : null));
 $('micBtn').addEventListener('click', () => { C.muted = !C.muted; renderCallUi(); });
 $('textForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -447,7 +469,6 @@ document.addEventListener('click', () => { $('moreMenu').hidden = true; $('moreB
 $('resetBtn').addEventListener('click', async () => {
   $('moreMenu').hidden = true;
   if (C.phase !== 'idle') { toast('Hang up before resetting.'); return; }
-  if (window.CDJudge && window.CDJudge.active()) window.CDJudge.stop();
   if (!(await confirmModal('Reset demo data?', 'This wipes every call, approval, task and edit and restores the starting demo data. It cannot be undone.', 'Reset demo'))) return;
   try { await api('POST', '/api/reset'); S.live = []; callMem = { start: null, end: null, name: '' }; clear($('transcript')).append(h('div', { class: 'empty' }, 'Transcript appears here once the call starts.')); C.lat = []; renderLatency(); await loadState(); toast('Demo reset.', 'info'); }
   catch (e) { toast('Reset failed: ' + e.message); }
@@ -479,7 +500,8 @@ function applyPhoneLine() {
 }
 $('phoneLine').addEventListener('change', applyPhoneLine);
 async function startMic() {
-  if (C.micNode || !navigator.mediaDevices) return;
+  if (C.micNode) return;
+  if (!navigator.mediaDevices) { showCallNote('Microphone unavailable', 'This page needs a secure (https) connection and a modern browser such as Chrome or Edge to use the microphone. You can still type messages below.'); return; }
   try {
     C.micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -494,7 +516,14 @@ async function startMic() {
     };
     src.connect(C.micNode);
     await C.micCtx.resume();
-  } catch (e) { toast('Microphone unavailable (' + (e.message || e.name) + '). Text turns still work.'); stopMic(); }
+  } catch (e) {
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError'), none = e && e.name === 'NotFoundError';
+    showCallNote(denied ? 'Microphone is blocked' : none ? 'No microphone found' : 'Microphone unavailable',
+      denied ? 'Click the lock or camera icon in the address bar, set Microphone to Allow, then hang up and press Call again. You can still type messages below.'
+        : none ? 'Plug in or enable a microphone, then hang up and press Call again. You can still type messages below.'
+          : 'Another app may be using it. Close it, then hang up and press Call again. You can still type messages below. (' + (e.message || e.name) + ')');
+    stopMic();
+  }
   renderCallUi();
 }
 function stopMic() {
@@ -512,22 +541,23 @@ function stopAudio() {
 
 async function startCall() {
   if (!S.cp) { toast('Pick a counterparty first.'); return; }
-  try { await ensurePasscode(); } catch (_) { return; }
+  C.issue = false; { const n = $('callNote'); if (n) n.hidden = true; }
+  try { await ensurePasscode(); } catch (_) { if (!C.issue) { C.issue = true; showCallNote('Passcode needed to place a call', 'Press Call again and enter the judge passcode from the submission form. Reading the dashboard works without it.'); } return; }
   C.phase = 'connecting'; renderCallUi();
   C.claimed = new Set(); C.agent = S.agent; C.muted = false; C.open = { caller: null, agent: null }; C.localTyped = []; C.lat = []; renderLatency();
   callMem = { start: null, end: null, name: cpName(S.cp) };
   clear($('transcript'));
   $('phoneLine').checked = S.agent !== 'compass';
-  try { await setupAudio(); } catch (e) { toast('Audio setup failed: ' + (e.message || e) + '. Continuing text-only.'); stopAudio(); }
+  try { await setupAudio(); } catch (e) { showCallNote('Audio could not start', 'Your browser could not open audio playback (' + (e.message || e) + '). Try Chrome or Edge, close other tabs using audio, and press Call again. Typed messages still work.'); stopAudio(); }
   const ws = new WebSocket(WS_BASE + '/ws/call'); ws.binaryType = 'arraybuffer'; C.ws = ws;
   let started = false;
   ws.onopen = () => ws.send(JSON.stringify({ type: 'start', agent: S.agent, counterparty_id: S.cp, task_id: null, passcode: getPass() }));
   ws.onmessage = (m) => (typeof m.data === 'string' ? onCallMsg(JSON.parse(m.data), () => (started = true)) : onAudio(m.data));
-  ws.onerror = () => { if (!started) toast('Could not connect to /ws/call.'); };
+  ws.onerror = () => { if (!started && !C.issue) { C.issue = true; showCallNote('Could not reach the call server', 'Check your internet connection, then reload the page and press Call again.'); } };
   ws.onclose = () => {
     if (C.ws !== ws) return;
-    if (C.phase !== 'idle' && !started) toast('Call connection closed before it started.');
-    else if (C.phase === 'live') toast('Call connection dropped.');
+    if (C.phase !== 'idle' && !started) { if (!C.issue) showCallNote('The call did not start', 'The connection closed before the agent picked up. Press Call again; if it keeps happening, reload the page.'); }
+    else if (C.phase === 'live') showCallNote('The call connection dropped', 'Your network may have blinked. Press Call to start a new call; the earlier part of this one is saved in the timeline.');
     finishCall();
   };
 }
@@ -554,7 +584,7 @@ function onCallMsg(d, markStarted) {
       scheduleState(); // events/memories now persisted
       { const w = C.ws; setTimeout(() => { if (C.ws === w && w) { try { w.close(); } catch (_) {} } }, 400); }
       break;
-    case 'error': toast(d.message || 'Server error'); break;
+    case 'error': { C.issue = true; if (/passcode/i.test(d.message || '')) localStorage.removeItem('cd_passcode'); showCallNote(...explainCallError(d.message)); if (window.CDJudge) window.CDJudge.refresh(); break; }
   }
 }
 function onAudio(buf) {

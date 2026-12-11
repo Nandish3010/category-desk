@@ -17,6 +17,15 @@ def _vendor(ident: str, ops: Ops | None = None) -> dict | None:
     return ops.get("vendors", ident) or next((v for v in ops.find("vendors") if v["name"].lower() == ident.lower()), None)
 
 
+def _own_vendor_only(ctx: CallContext, v: dict) -> dict[str, Any] | None:
+    """A vendor-side contact may only negotiate and record its own vendor's terms (checked in Python, whatever the model was told)."""
+    cp = ctx.counterparty or {}
+    if cp.get("kind") in ("vendor", "brand", "brand_marketing", "driver", "warehouse") and cp.get("org_id") != v["id"]:
+        return {"ok": False, "rule": "relationship.no_competitor_data",
+                "error": "Not allowed: that is another brand's terms. Only this vendor's own terms can be used on this call."}
+    return None
+
+
 @tool()
 def get_vendor_terms(ctx: CallContext, vendor: str) -> dict[str, Any]:
     """Get the vendor's current terms and the history of offers (read from the database, not from memory).
@@ -40,7 +49,10 @@ def get_vendor_terms(ctx: CallContext, vendor: str) -> dict[str, Any]:
 @tool()
 def get_targets(ctx: CallContext) -> dict[str, Any]:
     """Get the negotiation targets and limits from the playbook (margin target and floor, credit days, MOQ, promo funding)."""
-    return {"ok": True, "targets": rules.playbook()["negotiation"], "_title": "get_targets negotiation playbook"}
+    neg = dict(rules.playbook()["negotiation"])
+    if (ctx.counterparty or {}).get("kind") != "manager":
+        neg.pop("margin_floor_pct", None)  # the walk-away number is never put in front of the model on a vendor call: it cannot be talked out of it
+    return {"ok": True, "targets": neg, "_title": "get_targets negotiation playbook"}
 
 
 CREDIT_DAY_COST_PTS = 1.0 / 9  # a lever in the playbook: paying 9 days earlier (30 to 21) is worth about 1 margin point to us
@@ -96,6 +108,9 @@ def evaluate_offer(ctx: CallContext, vendor: str, margin_pct: float, credit_days
     v = _vendor(vendor)
     if not v:
         return {"ok": False, "error": f"No vendor {vendor}"}
+    own = _own_vendor_only(ctx, v)
+    if own:
+        return own
     ev = rules.evaluate_offer(margin_pct, credit_days, moq_units, promo_funding_pct)
     by = "agent" if by == "agent" else "vendor"
     rnd = 1 + sum(1 for o in get_store().find("offers", {"vendor_id": v["id"], "call_id": ctx.call_id}) if o["by"] == "vendor") if by == "vendor" else 0
@@ -199,6 +214,9 @@ def record_agreement(ctx: CallContext, vendor: str, margin_pct: float, credit_da
     v = _vendor(vendor)
     if not v:
         return {"ok": False, "error": f"No vendor {vendor}"}
+    own = _own_vendor_only(ctx, v)
+    if own:
+        return own
     old = get_store().get("terms", v["id"]) or {}
     discussed = {"margin_pct": margin_pct, "credit_days": credit_days,
                  "moq_units": moq_units if moq_units >= 0 else None, "promo_funding_pct": promo_funding_pct if promo_funding_pct >= 0 else None}  # fmt: skip

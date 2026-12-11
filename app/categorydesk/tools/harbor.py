@@ -88,7 +88,7 @@ def update_dispatch(ctx: CallContext, po_id: str, qty_dispatched: int, vehicle_n
     """
     if not confirmed:
         return refuse()
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     bad = _bad_qty(qty_dispatched, po["qty_ordered"])
@@ -145,7 +145,7 @@ def reschedule_slot(ctx: CallContext, po_id: str, slot_id: str, confirmed: bool 
     """
     if not confirmed:
         return refuse()
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     slot = get_store().get("dock_slots", slot_id)
@@ -178,7 +178,7 @@ def flag_short_shipment(ctx: CallContext, po_id: str, qty_actual: int, confirmed
     """
     if not confirmed:
         return refuse()
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     bad = _bad_qty(qty_actual, po["qty_ordered"])
@@ -211,7 +211,7 @@ def notify_warehouse(ctx: CallContext, po_id: str, message: str, confirmed: bool
     """
     if not confirmed:
         return refuse()
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     tid = db.new_id("TSK")
@@ -240,7 +240,7 @@ def record_grn(ctx: CallContext, po_id: str, qty_received: int, confirmed: bool 
     """
     if not confirmed:
         return refuse()
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     bad = _bad_qty(qty_received, po["qty_ordered"])

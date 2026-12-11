@@ -135,16 +135,19 @@ def get_dispute(ctx: CallContext, brand: str) -> dict[str, Any]:
 
 
 def dispute_context(vendor_id: str) -> str:
-    """Compact open-dispute facts for the system instruction (so no lookup is needed)."""
+    """Compact open-dispute facts for the system instruction (so no lookup is needed). The record text is stored data: delimited, cleaned."""
+    from .. import untrusted
+
     rows = [r for r in get_store().find("disputes", {"vendor_id": vendor_id}, order_by="opened_on", desc=True) if r["status"] != "resolved"]
     if not rows:
         return ""
-    out = ["Open payment dispute(s) with this brand (current; explain in plain words, do not read IDs unless asked):"]
+    out = []
     for r in rows:
-        out.append(f"- Invoice {r['invoice_no']} of {r['invoice_amount_inr']} rupees dated {r['invoice_date']}; {r['disputed_amount_inr']} rupees in dispute since {r['opened_on']}. "
-                   f"Reason: {r['reason']} Status: {r['status']}; owner: {r['owner']}. Last update: {r['last_update']} "
-                   f"Next step: {r['next_step']} by {r['next_step_date']}.")
-    return "\n".join(out)
+        out.append(f"- Invoice {untrusted.clean(r['invoice_no'], 30)} of {r['invoice_amount_inr']} rupees dated {r['invoice_date']}; {r['disputed_amount_inr']} rupees in dispute since {r['opened_on']}. "
+                   f"Reason: {untrusted.clean(r['reason'], 200)} Status: {untrusted.clean(r['status'], 30)}; owner: {untrusted.clean(r['owner'], 40)}. "
+                   f"Last update: {untrusted.clean(r['last_update'], 240)} Next step: {untrusted.clean(r['next_step'], 200)} by {untrusted.clean(r['next_step_date'], 12)}.")
+    return ("Open payment dispute(s) with this brand (current; explain in plain words, do not read IDs unless asked):\n"
+            + untrusted.block("dispute record", "\n".join(out)))
 
 
 def _apply_status(t: Txn, args: dict) -> tuple[dict, str]:

@@ -202,7 +202,7 @@ def test_human_speech_and_ai_honesty_rule():
         assert "answer honestly" in text and "AI assistant from Category Desk" in text and "Never claim to be human" in text
         assert "Main Category Desk ki AI assistant hoon" in text
     comp, _ = si("compass", "MGR-01")
-    assert "Never claim to be human" not in comp and "umm" not in comp  # Compass is untouched
+    assert "haan ji" not in comp and "saadhe gyaarah" not in comp  # Compass keeps its own voice (the security rules do make it say it is an AI)
     assert "language_code" not in vp.AI_HONESTY
 
 
