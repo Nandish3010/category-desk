@@ -6,6 +6,8 @@ import asyncio
 import threading
 from typing import Any
 
+from . import readcache
+
 _subs: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
 _lock = threading.Lock()
 
@@ -30,6 +32,7 @@ def _put(q: asyncio.Queue, msg: dict[str, Any]) -> None:
 
 
 def publish(msg: dict[str, Any]) -> None:
+    readcache.clear()  # something changed: the cached console reads are stale
     with _lock:
         items = list(_subs.items())
     for q, loop in items:

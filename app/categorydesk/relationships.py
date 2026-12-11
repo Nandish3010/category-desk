@@ -90,6 +90,32 @@ def _events(cp_id: str, kind: str, ops: Ops) -> list[dict]:
     return [{**r, "data": db.jloads(r["data"], {}) or {}} for r in rows]
 
 
+def _scorecard_drivers(cp_id: str, drivers: dict[str, dict[str, Any]], ops: Ops) -> None:
+    """Replace the delivery drivers with the vendor scorecard's numbers (performance.vendor_scorecard) so the relationship card and
+    the scorecard never disagree. Without scorecard history the rel_events based drivers stay."""
+    from . import performance
+
+    cp = ops.get("counterparties", cp_id)
+    vid = (cp or {}).get("org_id")
+    if not vid or not ops.get("vendors", vid):
+        return
+    sc = performance.vendor_scorecard(vid, ops)
+    if not sc.get("ok") or not sc.get("has_history"):
+        return
+    o = sc["overall"]
+    n, days = o["pos"], sc["window_days"]
+    if o["on_time_pct"] is not None:
+        on = round(o["on_time_pct"] * n / 100)
+        drivers["on_time_dispatch"] = {"value": round(o["on_time_pct"]), "display": f"{round(o['on_time_pct'])}% ({on}/{n} on time, last {days} days)",
+                                       "score": _clamp((o["on_time_pct"] - 60) / 40 * 100)}  # fmt: skip
+    if o["fill_rate_pct"] is not None:
+        drivers["fill_rate"] = {"value": round(o["fill_rate_pct"], 1), "display": f"{o['fill_rate_pct']:.1f}% average fill",
+                                "score": _clamp((o["fill_rate_pct"] - 70) / 30 * 100)}  # fmt: skip
+    gd = sc.get("avg_grn_delay_days")
+    if gd is not None:
+        drivers["grn_delay"] = {"value": round(gd, 1), "display": f"{gd:.1f} days average GRN delay", "score": _clamp(100 - 25 * gd)}
+
+
 def health(cp_id: str, ops: Ops | None = None, today: str | None = None) -> dict[str, Any]:
     """Health score 0-100 with every driver visible. Drivers without data are skipped and the weights renormalised."""
     ops = ops or get_store()
@@ -110,6 +136,7 @@ def health(cp_id: str, ops: Ops | None = None, today: str | None = None) -> dict
     if gd:
         avg = sum(gd) / len(gd)
         drivers["grn_delay"] = {"value": round(avg, 1), "display": f"{avg:.1f} days average GRN delay", "score": _clamp(100 - 25 * avg)}
+    _scorecard_drivers(cp_id, drivers, ops)  # delivery drivers come from the same scorecard the agents quote
     pays = [e["data"] for e in _events(cp_id, "payment", ops)]
     if pays:
         disp = sum(1 for p in pays if p.get("disputed"))
@@ -182,9 +209,16 @@ def _own_stats(cp_id: str, ops: Ops) -> dict[str, Any]:
         half = len(qty) // 2
         a, b = sum(qty[:half]), sum(qty[half:])
         growth = round((b / a - 1) * 100) if a else None
-    return {"deliveries": len(ds), "fill_pct": round(sum(fills) / len(fills), 1) if fills else None,
-            "on_time_pct": round(100 * sum(ots) / len(ots)) if ots else None, "qty_growth_pct": growth,
-            "qty_total": sum(qty)}  # fmt: skip
+    out = {"deliveries": len(ds), "fill_pct": round(sum(fills) / len(fills), 1) if fills else None,
+           "on_time_pct": round(100 * sum(ots) / len(ots)) if ots else None, "qty_growth_pct": growth,
+           "qty_total": sum(qty)}  # fmt: skip
+    d: dict[str, dict[str, Any]] = {}
+    _scorecard_drivers(cp_id, d, ops)  # same numbers as the scorecard
+    if "on_time_dispatch" in d:
+        out["on_time_pct"] = d["on_time_dispatch"]["value"]
+    if "fill_rate" in d:
+        out["fill_pct"] = d["fill_rate"]["value"]
+    return out
 
 
 def candidate_insights(vendor_id: str, ops: Ops | None = None) -> list[dict[str, Any]]:
@@ -697,14 +731,28 @@ def write_brief(facts: dict[str, Any]) -> dict[str, Any]:
         return {**mock_brief(facts), "source": f"template (model error: {str(e)[:80]})"}
 
 
-def get_brief(vendor_id: str, refresh: bool = False, ops: Ops | None = None) -> dict[str, Any]:
-    """Brief for a vendor: cached on its upcoming meeting row when there is one."""
+def cached_brief(vendor_id: str, ops: Ops | None = None) -> dict[str, Any] | None:
+    """The stored brief of the vendor's upcoming meeting, or None (no meeting, or nothing generated yet)."""
     ops = ops or get_store()
     meeting = next((m for m in reversed(ops.find("meetings", {"vendor_id": vendor_id}, order_by="ts"))
                     if m["status"] in ("scheduled", "proposed")), None)  # fmt: skip
-    if meeting and meeting.get("brief") and meeting["brief"].get("presentation") and not refresh:
+    if meeting and meeting.get("brief") and meeting["brief"].get("presentation"):
+        return {"facts": brief_facts(vendor_id, ops), "brief": meeting["brief"], "meeting": meeting}
+    return None
+
+
+def get_brief(vendor_id: str, refresh: bool = False, ops: Ops | None = None, generate: bool = True) -> dict[str, Any]:
+    """Brief for a vendor: cached on its upcoming meeting row when there is one.
+
+    generate=False never calls the model nor writes: it serves the cached brief, else the deterministic template."""
+    ops = ops or get_store()
+    meeting = next((m for m in reversed(ops.find("meetings", {"vendor_id": vendor_id}, order_by="ts"))
+                    if m["status"] in ("scheduled", "proposed")), None)  # fmt: skip
+    if meeting and meeting.get("brief") and meeting["brief"].get("presentation") and (not refresh or not generate):
         return {"facts": brief_facts(vendor_id, ops), "brief": meeting["brief"], "meeting": meeting}
     facts = brief_facts(vendor_id, ops)
+    if not generate:
+        return {"facts": facts, "brief": {**mock_brief(facts), "source": "template"}, "meeting": meeting}
     brief = write_brief(facts)
     if meeting:
         ops.update("meetings", meeting["id"], {"brief": brief})

@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
-from .. import clock
+from .. import clock, readcache
 from ..store import get_store
 from . import calc, service
 
@@ -16,27 +16,47 @@ router = APIRouter(prefix="/api/growth", tags=["growth"])
 adsales_router = APIRouter(prefix="/api/adsales", tags=["adsales"])
 
 
-@adsales_router.get("/confirm/{token}", response_class=HTMLResponse)
-def confirm(token: str) -> HTMLResponse:
-    """The brand's second confirmation: the link in the deal-summary email turns the held slots into a booking."""
-    r = service.confirm_booking(token)
-    ok = bool(r.get("ok"))
+def _confirm_page(title: str, r: dict[str, Any], body_extra: str = "", status: int = 200) -> HTMLResponse:
     detail = ""
-    if ok and r.get("placements"):
-        detail = "<ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in r["placements"]) + f"</ul><p>Price: {html.escape(r['net_total_text'])}</p>"
+    if r.get("placements"):
+        detail = "<ul>" + "".join(f"<li>{html.escape(x)}</li>" for x in r["placements"]) + f"</ul><p>Price: {html.escape(str(r.get('net_total_text') or ''))}</p>"
     page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Booking confirmation</title>"
             f"<body style='font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem'>"
-            f"<h1>{'Booking confirmed' if ok else 'Could not confirm'}</h1>"
+            f"<h1>{html.escape(title)}</h1>"
             f"<p>{html.escape(str(r.get('brand') or ''))} {html.escape(str(r.get('package_id') or ''))}</p>"
-            f"<p>{html.escape(r['message'])}</p>{detail}<p style='color:#666'>Category Desk: prototype, synthetic data.</p></body>")
-    return HTMLResponse(page, status_code=200 if ok else 404 if r.get("status") == "unknown" else 410)
+            f"<p>{html.escape(str(r['message']))}</p>{detail}{body_extra}<p style='color:#666'>Category Desk: prototype, synthetic data.</p></body>")
+    return HTMLResponse(page, status_code=status)
+
+
+@adsales_router.get("/confirm/{token}", response_class=HTMLResponse)
+def confirm_page(token: str) -> HTMLResponse:
+    """What the link in the deal-summary email opens. READ-ONLY (mail scanners and link previews fetch links): the booking is
+    confirmed by the button, which POSTs to the same URL."""
+    r = service.peek_booking(token)
+    if r["status"] == "pending":
+        form = (f"<form method=post action='/api/adsales/confirm/{html.escape(token, quote=True)}'>"
+                "<button type=submit style='font-size:1.1rem;padding:.6rem 1.2rem'>Confirm booking</button></form>")
+        hold = f"<p style='color:#666'>Held for you until {html.escape(calc.ist(r['hold_until']))}.</p>" if r.get("hold_until") else ""
+        return _confirm_page("Confirm your booking", r, hold + form)
+    if r["status"] == "booked":
+        return _confirm_page("Booking confirmed", r)
+    return _confirm_page("Could not confirm", r, status=404 if r["status"] == "unknown" else 410)
+
+
+@adsales_router.post("/confirm/{token}", response_class=HTMLResponse)
+def confirm_post(token: str) -> HTMLResponse:
+    """The brand's second confirmation: the button turns the held slots into a booking."""
+    r = service.confirm_booking(token)
+    ok = bool(r.get("ok"))
+    return _confirm_page("Booking confirmed" if ok else "Could not confirm", r, status=200 if ok else 404 if r.get("status") == "unknown" else 410)
 
 
 @router.get("/plan")
+@readcache.cached("growth.plan")
 def plan() -> dict[str, Any]:
     """The current growth plan (the last one Compass built, else the default for treats) with marketability scores."""
-    d = service.load()
-    p = service.current_plan()
+    d = service.load(expire=False)
+    p = service.current_plan(expire=False)
     scored = calc.marketability_all(d)
     for row in p.get("push_list", []):
         m = scored.get(row["sku_id"])
@@ -47,9 +67,10 @@ def plan() -> dict[str, Any]:
 
 
 @router.get("/roi")
+@readcache.cached("growth.roi")
 def roi() -> dict[str, Any]:
     """Asset ROI per brand: matrix of incremental ROAS plus the full table, and category benchmarks."""
-    d = service.load()
+    d = service.load(expire=False)
     rows = calc.roi_rows(d)
     bench = calc.category_benchmarks(d)
     scored = calc.marketability_all(d)
@@ -63,8 +84,9 @@ def roi() -> dict[str, Any]:
 
 
 @router.get("/adsales")
+@readcache.cached("growth.adsales")
 def adsales() -> dict[str, Any]:
-    d = service.load()
+    d = service.load(expire=False)
     month = service.calc_month(d)
     inv = calc.inventory_summary(d, month)
     names = {b["id"]: b["name"] for b in d.brands}
@@ -103,8 +125,9 @@ def adsales() -> dict[str, Any]:
 
 
 @router.get("/campaigns")
+@readcache.cached("growth.campaigns")
 def campaigns() -> dict[str, Any]:
-    d = service.load()
+    d = service.load(expire=False)
     st = get_store()
     segs = []
     for s in d.segments:

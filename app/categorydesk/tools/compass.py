@@ -211,15 +211,15 @@ def pick_brands_to_pitch(ctx: CallContext) -> dict[str, Any]:
 
 
 @tool()
-def build_asset_package(ctx: CallContext, brand: str, budget_inr: int, smaller_test: bool = False) -> dict[str, Any]:
+def build_asset_package(ctx: CallContext, brand: str, budget_inr: int = 0, smaller_test: bool = False) -> dict[str, Any]:
     """Build an ad package for a brand from its best incremental-ROAS assets and real unsold slots within a budget, with expected reach, orders, ROAS, and a ready answer if they say ROI was low. Returns a package id.
 
     Args:
         brand: Brand name, for example PawPure.
-        budget_inr: Their budget in rupees.
+        budget_inr: The budget the brand said it can spend, in rupees; the package is fitted inside it. Leave out (0) only if they named none.
         smaller_test: True to build a small single-asset test instead (use when the brand doubts the ROI).
     """
-    r = service.build_asset_package(brand, int(budget_inr), bool(smaller_test))
+    r = service.build_asset_package(brand, int(budget_inr or 0), bool(smaller_test))
     if r.get("ok"):
         r["_title"] = f"build_asset_package {r['brand']} {r['opening_price_text']} ({len(r['items'])} slots)"
     return r

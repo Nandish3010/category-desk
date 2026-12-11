@@ -3,7 +3,7 @@ Beacon's disputes and approvals, human speech with honesty about being an AI."""
 
 import re
 
-from categorydesk import agents, grounding, live, preload
+from categorydesk import agents, grounding, live, preload, rules
 from categorydesk import vendor_prompts as vp
 from categorydesk.session import CallContext, make_ctx
 from categorydesk.store import get_store as S
@@ -69,7 +69,10 @@ def test_harbor_cannot_log_cartons_the_caller_never_said():
 
 
 def test_write_allowed_when_caller_said_it_or_said_yes_after_readback():
-    ctx = _live_ctx(caller=["gaadi mein sirf 80 carton hain", "haan, sahi hai"])
+    ctx = _live_ctx(caller=["gaadi mein sirf 80 carton hain", "haan, sahi hai"])  # said it, but nobody read it back: refused
+    assert run_tool(ctx, "flag_short_shipment", {"po_id": "PO-2041", "qty_actual": 80, "confirmed": True})["not_understood"]
+    ctx.transcript[:] = [{"role": "caller", "text": "gaadi mein sirf 80 carton hain"}, {"role": "agent", "text": "80 cartons, sahi?"},
+                         {"role": "caller", "text": "haan, sahi hai"}]
     assert run_tool(ctx, "flag_short_shipment", {"po_id": "PO-2041", "qty_actual": 80, "confirmed": True})["approval_required"]
     ctx = _live_ctx(caller=["ok", "ಹೌದು"], agent_turns=["theek hai, 90 cartons aa rahe hain, sahi?"])
     ctx.transcript[:] = [{"role": "agent", "text": "toh 90 cartons aa rahe hain, sahi?"}, {"role": "caller", "text": "ಹೌದು"}]
@@ -81,7 +84,7 @@ def test_write_allowed_when_caller_said_it_or_said_yes_after_readback():
 
 
 def test_pending_audio_turn_counts_as_caller_words():
-    ctx = _live_ctx()
+    ctx = _live_ctx(agent_turns=["80 cartons, sahi?"])
     ctx.pending["caller"] = "haan gaadi mein 80 carton hain"
     assert run_tool(ctx, "flag_short_shipment", {"po_id": "PO-2041", "qty_actual": 80, "confirmed": True}).get("approval_required")
 
@@ -405,3 +408,29 @@ def test_their_promise_needs_the_callers_own_words_and_anchor_must_close_with_ma
     assert run_tool(a, "end_call", {})["ok"] is False
     a.transcript.append({"role": "agent", "text": "Let me check with my manager and call you back today."})
     assert run_tool(a, "end_call", {})["ok"] is True
+
+
+def _beacon_ctx(call_id):
+    ctx = _pctx("beacon", "PAWPURE", call_id)
+    ctx.transcript += [{"role": "agent", "text": "Are all the mandatory documents in?"},
+                       {"role": "caller", "text": "Yes, all documents are submitted. Thanks, bye."}]
+    return ctx
+
+
+def test_beacon_end_call_blocked_until_recommendation_is_filed():
+    ctx = _beacon_ctx("CALL-BCN1")
+    for d in rules.mandatory_docs(S().one("brand_applications", {"id": "APP-PAW"})["category"]):
+        call("beacon", "mark_doc_received", cp="PAWPURE", application="PawPure", doc=d, confirmed=True)
+    r = run_tool(ctx, "end_call", {})
+    assert r["ok"] is False and "set_onboarding_status" in r["error"] and not ctx.ended
+    ctx.transcript += [{"role": "agent", "text": "Shall I recommend approval to my manager?"}, {"role": "caller", "text": "Yes please. Bye."}]
+    f = run_tool(ctx, "set_onboarding_status", {"application": "PawPure", "status": "approved", "confirmed": True})
+    assert f.get("approval_required")
+    assert run_tool(ctx, "end_call", {})["ok"] is True and ctx.ended
+
+
+def test_beacon_end_call_allowed_when_documents_still_missing():
+    ctx = _beacon_ctx("CALL-BCN2")
+    assert S().one("brand_applications", {"id": "APP-PAW"})["status"] == "new"
+    ctx.transcript.append({"role": "agent", "text": "I will recommend approval to my manager once the licence arrives."})
+    assert run_tool(ctx, "end_call", {})["ok"] is True and ctx.ended

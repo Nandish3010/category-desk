@@ -75,10 +75,17 @@ OPENING_GOALS = {
 }
 
 # The voice's gender, so the grammar matches it (Hindi verbs carry gender).
+TASK_OPENING = (
+    "The category manager's assistant (Compass) handed you this specific task for this call: \"{task}\". "
+    "Open with a short greeting and who you are, then in your first or second sentence open on THIS task in plain words "
+    "(not the generic purpose of your role). Do not ask whether it is a good time before saying what the call is about."
+)
+
 GENDER = {
-    "beacon": "You are a woman: use feminine forms when you speak about yourself (\"main kar rahi hoon\", \"I will call you back\").",
-    "anchor": "You are a man: use masculine forms when you speak about yourself (\"main dekh raha hoon\", \"bol raha hoon\").",
-    "harbor": "You are a man: use masculine forms when you speak about yourself (\"main bol raha hoon\", \"dekh leta hoon\").",
+    "beacon": "You are a woman: use feminine forms when you speak about yourself (\"main kar rahi hoon\", \"main leti hoon\", \"I will call you back\"). Never use masculine verb forms (raha hoon, leta hoon).",
+    "anchor": "You are a man: use masculine forms when you speak about yourself (\"main dekh raha hoon\", \"bol raha hoon\", \"main leta hoon\"). Never use feminine verb forms (rahi hoon, leti hoon).",
+    "compass": "You are a woman: if you speak Hindi or Hinglish use feminine forms about yourself (\"main kar rahi hoon\", \"main leti hoon\"); never \"raha hoon\" or \"leta hoon\".",
+    "harbor": "You are a man: use masculine forms when you speak about yourself (\"main bol raha hoon\", \"dekh leta hoon\"). Never use feminine verb forms (rahi hoon, leti hoon). Once the work is done and the caller says bye, thanks or that nothing is left, say a one-line goodbye and call end_call in that same turn; do not wait for another prompt.",
 }
 
 EXPRESSION = """\

@@ -135,7 +135,16 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
             await ctx.send(msg)
 
     try:
-        await _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send)
+        try:
+            await _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send)
+        except Exception as e:
+            # one reconnect on an abnormal close (1006) or a GoAway, continuing the same model session from its resumption handle
+            if not (_transient(e) and resume_handle["h"] and not stop.is_set() and not end_requested.is_set()):
+                raise
+            log.warning("live session dropped (%s); resuming once with the stored session handle", str(e)[:120])
+            await tr.finish_all()
+            cfg2 = cfg.model_copy(update={"session_resumption": types.SessionResumptionConfig(handle=resume_handle["h"])})
+            await _run_session(client, settings, cfg2, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send, resumed=True)
     except Exception as e:
         msg = str(e)
         if "voice" in msg.lower() and ("1007" in msg or "no matching" in msg.lower() or "invalid" in msg.lower()):
@@ -144,7 +153,15 @@ async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) 
         raise
 
 
-async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send) -> None:
+def _transient(e: Exception) -> bool:
+    """A dropped connection (1006 / 1011 / GoAway / socket closed), as opposed to a rejected voice or a bad config."""
+    msg = str(e).lower()
+    if "voice" in msg and ("1007" in msg or "no matching" in msg or "invalid" in msg):
+        return False
+    return type(e).__name__.startswith("ConnectionClosed") or any(k in msg for k in ("1006", "1011", "goaway", "go_away", "going away", "connection closed"))
+
+
+async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, end_requested, resume_handle, last_audio, send, resumed: bool = False) -> None:
     async with client.aio.live.connect(model=settings.model_live, config=cfg) as session:
 
         async def send_text(text: str) -> None:
@@ -232,7 +249,8 @@ async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, e
                     break
             stop.set()
 
-        await send_text(opening)  # the agent speaks first
+        if not resumed:  # a resumed session already has the conversation: do not open the call again
+            await send_text(opening)  # the agent speaks first
         tasks = [asyncio.create_task(t()) for t in (from_browser, from_gemini, end_watchdog)]
         stop_wait = asyncio.create_task(stop.wait())
         try:

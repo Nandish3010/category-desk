@@ -324,6 +324,12 @@ def off_forecast(lines: list[dict[str, Any]], tolerance_pct: float | None = None
     return out
 
 
+def _rs(n: float) -> str:
+    from .growth.calc import inr_full
+
+    return inr_full(n)
+
+
 def po_checks(po_row: dict[str, Any]) -> dict[str, Any]:
     """Playbook checks for submitting a supply PO: value limit and forecast tolerance. First failing check names the rule."""
     c = cfg()
@@ -332,8 +338,8 @@ def po_checks(po_row: dict[str, Any]) -> dict[str, Any]:
     value_ok = value <= limit
     off = off_forecast(po_row["lines"])
     vc = rules._res(value_ok, "replenishment.po_value_limit_inr", limit, value,
-                    f"PO value of {value} rupees is within the limit of {limit} rupees." if value_ok
-                    else f"PO value of {value} rupees is above the limit of {limit} rupees.")  # fmt: skip
+                    f"This order is worth {_rs(value)}, within the {_rs(limit)} we can place without approval." if value_ok
+                    else f"This order is worth {_rs(value)}, above the {_rs(limit)} we can place without approval.")  # fmt: skip
     tol = c["forecast_tolerance_pct"]
     fc = rules._res(not off, "replenishment.forecast_tolerance_pct", tol, len(off),
                     "Every line is within the forecast tolerance." if not off

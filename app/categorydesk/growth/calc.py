@@ -31,6 +31,9 @@ MAX_OFFER_PCT = 15.0
 # ---------------- formatting ----------------
 
 
+from ..clock import ist  # noqa: E402,F401  (user-facing IST time, shared with the emails)
+
+
 def inr_full(n: float) -> str:
     """Indian digit grouping: 1234567 -> ₹12,34,567."""
     n = int(round(n))
@@ -797,36 +800,39 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
     chosen = ranked[:1] if smaller_test else ranked[:3]
     today = d.today.isoformat()
     items: list[dict] = []
+    pricing = classify_brand(d, brand)
+    # the budget is what the brand PAYS (the opening price), not the rate-card total. The smaller test is a fraction of the stated budget
+    # sized on the rate card (it is far below the budget anyway), so it keeps the rate-card measure.
+    factor = 1.0 if smaller_test else pricing["open_pct"] / 100
     remaining = budget
     max_per_asset = 2 if len(chosen) > 1 else 3
     for r in chosen:
         free = sorted((s for s in unsold_slots(d, r["asset_id"]) if s["start_date"] >= today), key=lambda s: s["start_date"])
         n = 0
         for s in free:
-            if n >= (1 if smaller_test else max_per_asset) or s["rate_inr"] > remaining:
+            if n >= (1 if smaller_test else max_per_asset) or s["rate_inr"] * factor > remaining:
                 continue
             items.append({"slot_id": s["id"], "asset_id": s["asset_id"], "asset": d.asset_by_id[s["asset_id"]]["name"],
                           "label": s["label"], "start_date": s["start_date"], "end_date": s["end_date"], "reach": s["reach"],
                           "rate_inr": s["rate_inr"], "floor_inr": s["floor_inr"], "incremental_roas": r["incremental_roas"],
                           "basis": r["basis"], "target_segment": None})  # fmt: skip
-            remaining -= s["rate_inr"]
+            remaining -= s["rate_inr"] * factor
             n += 1
     # use leftover budget on the best asset
     for r in chosen[:1]:
         used = {i["slot_id"] for i in items}
         for s in sorted(unsold_slots(d, r["asset_id"]), key=lambda s: s["start_date"]):
-            if s["id"] not in used and s["rate_inr"] <= remaining and s["start_date"] >= today and not smaller_test \
+            if s["id"] not in used and s["rate_inr"] * factor <= remaining and s["start_date"] >= today and not smaller_test \
                     and sum(1 for i in items if i["asset_id"] == r["asset_id"]) < 3:
                 items.append({"slot_id": s["id"], "asset_id": s["asset_id"], "asset": d.asset_by_id[s["asset_id"]]["name"],
                               "label": s["label"], "start_date": s["start_date"], "end_date": s["end_date"], "reach": s["reach"],
                               "rate_inr": s["rate_inr"], "floor_inr": s["floor_inr"], "incremental_roas": r["incremental_roas"],
                               "basis": r["basis"], "target_segment": None})  # fmt: skip
-                remaining -= s["rate_inr"]
+                remaining -= s["rate_inr"] * factor
     if segment:
         for i in items:
             if i["asset_id"] in ("whatsapp_broadcast", "push_notification", "email"):
                 i["target_segment"] = {"id": segment["id"], "name": segment["name"], "size": segment["size"]}
-    pricing = classify_brand(d, brand)
     price = price_package(items, 0.0, (pricing["open_pct"], pricing["target_pct"], pricing["walk_away_pct"]))
     hist_by_asset = {r["asset_id"]: agg_roi([r]) for r in d.history if r["brand_id"] == brand["id"]}
     exp_inc = exp_rev = 0.0
@@ -863,7 +869,7 @@ def build_package(d: Data, brand: dict, budget: int, smaller_test: bool = False,
                                            "success_threshold": "incremental ROAS of at least 2x; otherwise no follow-on commitment"}  # fmt: skip
     pid = f"PKG-{brand['id']}-{budget}-{'T' if smaller_test else 'F'}"
     return {"package_id": pid, "brand_id": brand["id"], "brand": brand["name"], "budget_inr": budget, "items": items,
-            "price": price, "pricing": pricing, "expected": expected, "unspent_budget_inr": remaining, "objection_handling": objection,
+            "price": price, "pricing": pricing, "expected": expected, "unspent_budget_inr": max(0, int(remaining)), "objection_handling": objection,
             "smaller_test": smaller_test}  # fmt: skip
 
 

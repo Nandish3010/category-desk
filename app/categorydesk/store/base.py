@@ -28,7 +28,8 @@ COLUMNS: dict[str, list[str]] = {
     "events": ["id", "ts", "call_id", "agent", "type", "title", "payload", "undo", "undone"],
     "memories": ["id", "counterparty_id", "call_id", "ts", "entry"],
     "calls": ["id", "agent", "counterparty_id", "task_id", "mode", "started", "ended", "transcript"],
-    "usage": ["id", "call_seconds", "calls"],  # id = YYYY-MM-DD; daily call-minute cap
+    "usage": ["id", "call_seconds", "calls"],  # id = YYYY-MM-DD; daily call-minute cap (reservations included)
+    "call_leases": ["id", "until"],  # one row per live call (id = call id, until = ISO expiry): the concurrent-call limit
     # relationship building (SPEC section 10): profile per counterparty, history rows the health score is computed
     # from, two-way promises, insights exchanged with vendors, candidate insight signals, leadership meetings
     "relationships": ["id", "address_as", "language", "best_time", "notes", "updated_at"],  # id = counterparty id
@@ -69,8 +70,8 @@ JSON_COLS: dict[str, set[str]] = {
 }
 JSON_COLS.update(JSON_G)
 JSON_COLS.update(JSON_S)
-# Tables wiped by clear() (usage survives a demo reset so /api/reset cannot be used to dodge the daily cap).
-RESET_TABLES = [t for t in COLUMNS if t != "usage"]
+# Tables wiped by clear() (usage and call leases survive a demo reset so /api/reset cannot be used to dodge the daily cap).
+RESET_TABLES = [t for t in COLUMNS if t not in ("usage", "call_leases")]
 
 
 def pk_fields(table: str) -> list[str]:

@@ -22,16 +22,20 @@ WEB_DIR = APP_DIR / "web"
 
 load_dotenv(REPO_DIR / ".env", override=False)
 
-# Backend: Vertex AI by default (billed to the Cloud project, ADC locally, the Cloud Run service account in prod); GEMINI_API_KEY
-# (AI Studio) stays available with GOOGLE_GENAI_USE_VERTEXAI=0. The Live model on Vertex is regional (asia-south1); text models are global.
+# Backend: Vertex AI when running on Cloud Run (K_SERVICE) or when GOOGLE_CLOUD_PROJECT is set explicitly (billed to that project, ADC
+# locally, the service account in prod); otherwise GEMINI_API_KEY (AI Studio), else mock mode. GOOGLE_GENAI_USE_VERTEXAI=0/1 overrides
+# the choice. There is no built-in project: a local Vertex run must name its own GOOGLE_CLOUD_PROJECT (see .env.example).
+# The Live model on Vertex is regional (asia-south1); text models are global.
 DEFAULT_MODEL_LIVE = "gemini-3.8-live"
 DEFAULT_MODEL_LIVE_API_KEY = "gemini-4-live"  # AI Studio path only: it honours the en-in-*/hi-in-* voice ids that 3.8 ignores
 DEFAULT_MODEL_TEXT = "gemini-3.8-flash"
-DEFAULT_VERTEX_PROJECT = "category-desk-1210-5423"
 
 
 def use_vertex() -> bool:
-    return os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "1").strip().lower() not in ("0", "false", "no", "")
+    explicit = os.environ.get("GOOGLE_GENAI_USE_VERTEXAI")
+    if explicit is not None and explicit.strip() != "":
+        return explicit.strip().lower() not in ("0", "false", "no")
+    return bool(os.environ.get("K_SERVICE", "").strip() or os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip())
 
 
 @dataclass(frozen=True)
@@ -43,7 +47,7 @@ class Settings:
     voice: str
     db_path: Path
     vertex: bool = True
-    project: str = DEFAULT_VERTEX_PROJECT
+    project: str = ""  # GOOGLE_CLOUD_PROJECT; empty on Cloud Run lets the client pick it up from the environment
     location_live: str = "asia-south1"
     location_text: str = "global"
 
@@ -58,8 +62,8 @@ def get_settings() -> Settings:
     vertex = use_vertex()
     mode = os.environ.get("MODE", "").strip().lower()
     if mode not in ("mock", "live"):
-        # no explicit MODE: live when there is an API key, or on Cloud Run (K_SERVICE) where the service account provides Vertex access
-        mode = "live" if (key and not vertex) or (vertex and os.environ.get("K_SERVICE")) or (vertex and key) else "mock"
+        # no explicit MODE: live when there is an API key, or on Cloud Run (K_SERVICE) / with an explicit GOOGLE_CLOUD_PROJECT on Vertex
+        mode = "live" if (key and not vertex) or (vertex and (os.environ.get("K_SERVICE") or os.environ.get("GOOGLE_CLOUD_PROJECT") or key)) else "mock"
     if mode == "live" and not vertex and not key:
         mode = "mock"
     return Settings(
@@ -70,7 +74,7 @@ def get_settings() -> Settings:
         voice=os.environ.get("VOICE", "").strip() or "Kore",
         db_path=Path(os.environ.get("DB_PATH", "").strip() or APP_DIR / "data" / "categorydesk.db"),
         vertex=vertex,
-        project=os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip() or DEFAULT_VERTEX_PROJECT,
+        project=os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip(),
         location_live=os.environ.get("VERTEX_LOCATION_LIVE", "").strip() or "asia-south1",
         location_text=os.environ.get("VERTEX_LOCATION", "").strip() or "global",
     )
@@ -83,5 +87,5 @@ def genai_client(live: bool = False):
 
     s = get_settings()
     if s.vertex:
-        return genai.Client(vertexai=True, project=s.project, location=s.location_live if live else s.location_text)
+        return genai.Client(vertexai=True, project=s.project or None, location=s.location_live if live else s.location_text)
     return genai.Client(api_key=s.api_key, http_options=types.HttpOptions(api_version="v1beta") if live else None)

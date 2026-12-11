@@ -6,13 +6,14 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from . import pricing, replenishment
+from . import pricing, readcache, replenishment
 from .store import get_store
 
 router = APIRouter(prefix="/api/supply", tags=["supply"])
 
 
 @router.get("")
+@readcache.cached("supply")
 def supply() -> dict[str, Any]:
     if not get_store().find("supply_skus", limit=1):
         return {"loaded": False, "message": "Replenishment and price data is not loaded for this category pack."}

@@ -184,16 +184,58 @@ def _log_sentiment(ctx, cp_id: str, entry: dict[str, Any]) -> None:
                                    "data": {"score": relationships.sentiment_from_tone(entry.get("tone", "")), "call_id": ctx.call_id}})  # fmt: skip
 
 
+def _trim_result(res: dict) -> dict:
+    return {k: v for k, v in res.items() if isinstance(v, (str, int, float, bool, type(None)))
+            or k in ("terms", "error")}  # fmt: skip
+
+
+_CLAIM = re.compile(r"\b(accept(?:ed|s)?|agree(?:d|s)?|agreement reached|deal (?:done|closed|struck)|settled)\b", re.I)
+_FIGURE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|percent|days?|units?)|₹\s?[\d,]+(?:\.\d+)?")
+
+
+def _last_offer(tool_calls: list[dict], transcript: list[dict[str, str]]) -> str:
+    for tc in reversed(tool_calls):
+        if tc["name"] in ("record_agreement", "evaluate_offer"):
+            a = tc.get("args", {})
+            bits = [f"{k.replace('_', ' ')} {v}" for k, v in a.items() if isinstance(v, (int, float)) and v]
+            if bits:
+                return ", ".join(bits)
+    for t in reversed(transcript):
+        m = _FIGURE.search(t["text"])
+        if m:
+            return m.group(0)
+    return "not recorded"
+
+
+def ground_summary(summary: str, tool_calls: list[dict], transcript: list[dict[str, str]]) -> str:
+    """Deterministic post-check: no 'accepted/agreed' sentence unless a record_agreement call succeeded."""
+    if any(t["name"] == "record_agreement" and t["result"].get("ok") and not t["result"].get("approval_required")
+           for t in tool_calls):
+        return summary
+    if not _CLAIM.search(summary):
+        return summary
+    parts = re.split(r"(?<=[.!?])\s+", summary.strip())
+    kept = [p for p in parts if not _CLAIM.search(p)]
+    kept.append(f"No agreement reached; last offer {_last_offer(tool_calls, transcript)}.")
+    return " ".join(kept)
+
+
 async def _live_entry(ctx, transcript, prior, settings) -> dict[str, Any]:
     from google.genai import types
 
     client = config.genai_client()
     calls = [{"tool": t["name"], "args": t["args"], "ok": t["result"].get("ok"),
-              "approval": t["result"].get("approval_required", False)} for t in ctx.tool_calls]  # fmt: skip
+              "approval": t["result"].get("approval_required", False),
+              "result": _trim_result(t["result"])} for t in ctx.tool_calls]  # fmt: skip
     prompt = (
         "Write a relationship-memory entry for the call below. Keep commitments to promises made with a "
         "due date (YYYY-MM-DD, resolve relative dates from today's date) and carry over still-open earlier items. "
-        "Only include terms that were actually agreed in a tool call. Be brief.\n\n"
+        "Only include terms that were actually agreed in a tool call. Be brief.\n"
+        "GROUNDING RULES: the Tool calls list shows what was actually recorded (ok=true) or refused/held "
+        "(ok=false or approval=true). State an agreement, acceptance or deal ONLY if a record_agreement tool call "
+        "succeeded (ok=true). A counterparty saying yes on the call without a recorded agreement is NOT an "
+        "agreement: write 'no agreement reached; last offer <figure>' instead. Never write 'accepted' or 'agreed' "
+        "for anything pending approval or refused.\n\n"
         f"Today: {db.now()[:10]}\nAgent: {ctx.agent}\nCounterparty: {ctx.counterparty}\n"
         f"Previous entry: {json.dumps(prior, ensure_ascii=False)}\n"
         f"Tool calls: {json.dumps(calls, ensure_ascii=False)}\n"
@@ -205,6 +247,7 @@ async def _live_entry(ctx, transcript, prior, settings) -> dict[str, Any]:
         config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=ENTRY_SCHEMA),
     )
     entry = json.loads(resp.text)
+    entry["summary"] = ground_summary(entry.get("summary", ""), ctx.tool_calls, transcript)
     for k in ("summary", "commitments", "terms", "open_issues", "preferences", "tone"):
         entry.setdefault(k, [] if k in ("commitments", "open_issues", "preferences") else ({} if k == "terms" else ""))
     return entry

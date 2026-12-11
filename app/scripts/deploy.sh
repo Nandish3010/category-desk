@@ -16,5 +16,5 @@ gcloud --quiet --account="$ACCOUNT" --project="$PROJECT" run deploy category-des
   --max-instances=2 \
   --concurrency 20 \
   --allow-unauthenticated \
-  --set-env-vars "STORE=firestore,MODE=live,GOOGLE_CLOUD_PROJECT=$PROJECT,MAX_CALL_MINUTES=10,MAX_CALL_MINUTES_PER_DAY=120,PUBLIC_BASE_URL=https://category-desk-32541678980.asia-south1.run.app" \
+  --set-env-vars "STORE=firestore,MODE=live,GOOGLE_CLOUD_PROJECT=$PROJECT,MAX_CALL_MINUTES=10,MAX_CALL_MINUTES_PER_DAY=120,PUBLIC_BASE_URL=https://category-desk-32541678980.asia-south1.run.app,ALLOWED_ORIGINS=https://category-desk-xmrrwni5iq-el.a.run.app" \
   --set-secrets "GEMINI_API_KEY=gemini-api-key:latest,DEMO_PASSCODE=demo-passcode:latest"

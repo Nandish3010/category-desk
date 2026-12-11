@@ -8,6 +8,7 @@ vendor said). A draft PO is a purchase_orders row with status "draft" plus a sup
 from __future__ import annotations
 
 import re
+import time
 from datetime import date, timedelta
 from typing import Any
 
@@ -67,8 +68,23 @@ def _brief(r: dict, contact: str | None = None) -> dict[str, Any]:
     }}  # fmt: skip
 
 
-def _has_data(ops: Ops) -> bool:
-    return bool(ops.find("supply_skus", limit=1))
+def _has_data(ops: Ops | None = None) -> bool:
+    """Is replenishment data loaded? Read outside any transaction. A momentarily empty table while the pack HAS supply data means a
+    reset is re-seeding (here or on another instance): wait for the local reset to finish and re-read a few times before saying no."""
+    from .. import seed
+    from ..packs import get_pack
+
+    st = get_store()
+    for attempt in range(4):
+        if st.find("supply_skus", limit=1):
+            return True
+        if not get_pack().supply:
+            return False  # this category pack has no replenishment data at all
+        with seed.RESET_LOCK:  # blocks while a reset on this instance is running
+            pass
+        if attempt < 3:
+            time.sleep(0.25)
+    return False
 
 
 def _next_po_id(ops: Ops) -> str:
@@ -316,8 +332,11 @@ def confirm_po_with_vendor(ctx: CallContext, po_id: str, qty_cartons: int, dispa
     ops = get_store()
     pid = po_id.strip().upper()
     po, sp = ops.get("purchase_orders", pid), ops.get("supply_pos", pid)
-    if not po or not sp:
-        return {"ok": False, "error": f"No replenishment purchase order {po_id}."}
+    cp = ctx.counterparty or {}
+    if not po or not sp or (cp.get("org_id") and po["vendor_id"] != cp["org_id"] and cp.get("kind") in ("vendor", "brand", "driver")):
+        return {"ok": False, "error": f"No replenishment purchase order {po_id}."}  # another vendor's PO looks like a missing one
+    if sp["status"] not in ("submitted", "vendor_confirmed", "vendor_differs"):
+        return {"ok": False, "error": f"{pid} has not been submitted to the vendor yet (status {sp['status']}), so there is nothing for them to confirm."}
     try:
         d = date.fromisoformat(dispatch_date.strip()[:10])
     except ValueError:

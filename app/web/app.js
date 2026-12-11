@@ -40,7 +40,50 @@ function asList(v) { v = parse(v); if (Array.isArray(v)) return v; if (v && type
 function fmt(v) { v = parse(v); if (v == null) return ''; if (typeof v === 'object') return JSON.stringify(v); return String(v); }
 function pretty(v) { try { return JSON.stringify(parse(v), null, 2); } catch (_) { return String(v); } }
 function tsMs(ts) { if (ts == null) return null; if (typeof ts === 'number') return ts < 1e12 ? ts * 1000 : ts; const d = Date.parse(ts); return isNaN(d) ? null : d; }
-function timeStr(ts) { const m = tsMs(ts); return m == null ? '' : new Date(m).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
+/* dates: "13 Dec, 8:35 AM IST"; plain dates "13 Dec"; rupees "₹1,23,456"; snake_case keys humanised */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function ist(ts) {
+  const m = tsMs(ts); if (m == null) return null;
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(m)).map((x) => [x.type, x.value]));
+  return { y: +p.year, mo: +p.month, d: +p.day, time: `${p.hour}:${p.minute} ${p.dayPeriod}` };
+}
+function dtStr(ts) { const t = ist(ts); return t ? `${t.d} ${MONTHS[t.mo - 1]}, ${t.time} IST` : ''; }
+function timeStr(ts) { return dtStr(ts); }
+function dateStr(v) { // 2026-12-13 -> "13 Dec" (with the year when it is not this year)
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(v == null ? '' : v)); if (!m) return v == null ? '' : String(v);
+  return `${+m[3]} ${MONTHS[+m[2] - 1]}` + (+m[1] !== new Date().getFullYear() ? ' ' + m[1] : '');
+}
+function localDt(v) { // "2026-12-12T10:00" (already local, no zone) -> "12 Dec, 10:00 AM IST"
+  const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d):(\d\d)/.exec(String(v == null ? '' : v)); if (!m) return dateStr(v);
+  const hr = +m[2]; return `${dateStr(m[1])}, ${hr % 12 || 12}:${m[3]} ${hr < 12 ? 'AM' : 'PM'} IST`;
+}
+const inr = (n) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+function rs(text) { return typeof text !== 'string' ? text : text.replace(/\b(?:Rs\.?|INR)\s?(\d[\d,]*(?:\.\d+)?)/g, (_, n) => '₹' + n).replace(/(\d)\s?rupees\b/g, '₹$1').replace(/₹\s+/g, '₹').replace(/\b(\d{4}-\d\d-\d\d)\b/g, (d) => dateStr(d)); }
+const ACRONYMS = { gst: 'GST', fssai: 'FSSAI', pan: 'PAN', msme: 'MSME', iec: 'IEC', po: 'PO', grn: 'GRN', moq: 'MOQ', fda: 'FDA', iso: 'ISO', cin: 'CIN', tds: 'TDS' };
+function humanKey(k) {
+  const w = String(k == null ? '' : k).replace(/[_-]+/g, ' ').trim().split(/\s+/).filter(Boolean).map((x) => ACRONYMS[x.toLowerCase()] || x.toLowerCase());
+  const t = w.join(' '); return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function humanStatus(v) { return String(v == null ? '' : v).replace(/\d{4}-\d\d-\d\d/g, (d) => dateStr(d)); }
+/* seeded demo history is tagged so it never passes for a real call */
+const isSampleId = (id) => /SEED|^CALL-ACT/.test(String(id || ''));
+function isSample(o) { const p = parse(o && o.payload); return !!((p && typeof p === 'object' && p.seeded) || (o && (o.seeded || isSampleId(o.id) || isSampleId(o.call_id)))); }
+const sampleTag = () => h('span', { class: 'tag sample', title: 'Seeded demo history, not a call anyone placed' }, 'Sample history');
+/* strip speech markers the transcription leaves behind and collapse a repeated opening sentence */
+function cleanSpeech(text) {
+  let t = String(text == null ? '' : text)
+    .replace(/<\/?[a-z_ -]{1,24}>/gi, ' ').replace(/\{[a-z_ -]{1,24}\}/gi, ' ').replace(/\[(?:no[ _-]?speech|noise|pause|silence|inaudible)\]/gi, ' ')
+    .replace(/[ \t]{2,}/g, ' ').trim();
+  const parts = t.match(/[^.!?।]+[.!?।]*\s*/g) || [t];
+  if (parts.length > 1) {
+    const norm = (x) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const first = norm(parts[0]);
+    const out = [];
+    parts.forEach((x, i) => { const n = norm(x); if (n && i > 0 && n.length > 8 && (n === first || n === norm(parts[i - 1]))) return; out.push(x); });
+    t = out.join('').trim();
+  }
+  return t;
+}
 function toast(msg, kind) {
   const t = h('div', { class: 'toast ' + (kind || '') }, msg);
   $('toasts').append(t);
@@ -49,15 +92,59 @@ function toast(msg, kind) {
 /* demo passcode: asked once, kept in localStorage; without it the console stays read-only */
 let passRequired = false;
 const getPass = () => localStorage.getItem('cd_passcode') || '';
+function modal(kids, onEsc) {
+  const wrap = h('div', { class: 'pm-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'pm' }, kids));
+  const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); onEsc(); } };
+  document.addEventListener('keydown', key);
+  document.body.append(wrap);
+  wrap.close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+  return wrap;
+}
+function askPasscode(err) {
+  return new Promise((resolve) => {
+    let wrap;
+    const done = (v) => { wrap.close(); resolve(v); };
+    const input = h('input', { type: 'password', placeholder: 'Passcode', autocomplete: 'off', 'aria-label': 'Demo passcode', 'aria-describedby': 'pmErr' });
+    wrap = modal([
+      h('h3', { id: 'pmT' }, 'Passcode needed'),
+      h('p', {}, "Calls use Google Cloud credits, so they're passcode-protected. ", h('b', {}, 'Judges: use the passcode from the submission form.')),
+      h('p', { class: 'pm-sub' }, 'Reading the dashboard and replaying a recorded call never need it.'),
+      h('form', { class: 'pm-form', onsubmit: (e) => { e.preventDefault(); done(input.value.trim()); } }, input,
+        h('div', { id: 'pmErr', class: 'pm-err', role: 'alert' }, err || ''),
+        h('div', { class: 'pm-acts' },
+          h('button', { class: 'btn primary', type: 'submit' }, 'Unlock'),
+          h('button', { class: 'btn', type: 'button', onclick: () => done('') }, 'Not now'),
+          window.CDJudge ? h('button', { class: 'btn pm-link', type: 'button', onclick: () => { done(''); window.CDJudge.replay(); } }, '▶ Replay a real call instead') : null)),
+    ], () => done(''));
+    wrap.firstChild.setAttribute('aria-labelledby', 'pmT');
+    setTimeout(() => input.focus(), 30);
+  });
+}
+function confirmModal(title, body, okLabel) {
+  return new Promise((resolve) => {
+    let wrap;
+    const done = (v) => { wrap.close(); resolve(v); };
+    const ok = h('button', { class: 'btn danger', type: 'button', onclick: () => done(true) }, okLabel || 'Confirm');
+    wrap = modal([h('h3', { id: 'pmT' }, title), h('p', {}, body),
+      h('div', { class: 'pm-acts' }, ok, h('button', { class: 'btn', type: 'button', onclick: () => done(false) }, 'Cancel'))], () => done(false));
+    wrap.firstChild.setAttribute('aria-labelledby', 'pmT');
+    setTimeout(() => ok.focus(), 30);
+  });
+}
 async function ensurePasscode() {
   if (!passRequired) return '';
-  let p = getPass();
-  for (let i = 0; i < 3; i++) {
-    if (p) { const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: p }) }).then((x) => x.json()).catch(() => ({})); if (r.ok) { localStorage.setItem('cd_passcode', p); return p; } localStorage.removeItem('cd_passcode'); }
-    p = (window.prompt('Demo passcode (needed to place calls or change data; the console is read-only without it):') || '').trim();
+  let p = getPass(), err = '';
+  for (let i = 0; i < 4; i++) {
+    if (p) {
+      const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passcode: p }) }).then((x) => x.json()).catch(() => ({}));
+      if (r.ok) { localStorage.setItem('cd_passcode', p); return p; }
+      localStorage.removeItem('cd_passcode');
+      err = 'That passcode was not accepted. Check the one on the submission form and try again.';
+    }
+    p = await askPasscode(err);
     if (!p) break;
   }
-  toast('Passcode needed: console is read-only.', 'error');
+  toast('Passcode needed: the console is read-only without it. You can still replay a recorded call.', 'error');
   throw new Error('Demo passcode required');
 }
 async function api(method, path, body) {
@@ -176,7 +263,7 @@ function memBlock(entry, title, cls) {
   if (typeof entry === 'string') { box.append(h('p', {}, entry)); return box; }
   if (entry.summary) box.append(h('p', {}, entry.summary));
   const cm = asList(entry.commitments);
-  if (cm.length) box.append(h('div', { class: 'k' }, 'Open commitments'), h('ul', {}, cm.map((c) => h('li', {}, (c.text || fmt(c)) + (c.due ? ` (due ${c.due})` : '') + (c.status && c.status !== 'open' ? ` [${c.status}]` : '')))));
+  if (cm.length) box.append(h('div', { class: 'k' }, 'Open commitments'), h('ul', {}, cm.map((c) => h('li', {}, (c.text || fmt(c)) + (c.due ? ` (due ${dateStr(c.due)})` : '') + (c.status && c.status !== 'open' ? ` [${c.status}]` : '')))));
   const pr = parse(entry.preferences);
   if (pr && (Array.isArray(pr) ? pr.length : Object.keys(pr).length || typeof pr === 'string')) {
     const txt = typeof pr === 'string' ? pr : Array.isArray(pr) ? pr.map(fmt).join(', ') : Object.entries(pr).map(([k, v]) => `${k}: ${fmt(v)}`).join(', ');
@@ -208,6 +295,8 @@ function tClearEmpty() { const e = $('transcript').querySelector('.empty'); if (
 function addSys(text) { tClearEmpty(); $('transcript').append(h('div', { class: 'bubble sys' }, text)); tScroll(); }
 function onTranscript(role, text, fin) {
   role = role === 'caller' ? 'caller' : 'agent';
+  text = cleanSpeech(text);
+  if (!text) { if (fin && C.open[role]) { C.open[role].remove(); C.open[role] = null; } return; }
   tClearEmpty();
   let b = C.open[role];
   if (!b && role === 'caller') { // adopt a locally typed bubble the server echoes back
@@ -238,6 +327,7 @@ function renderTimeline() {
       h('div', { class: 'head' }, (!isAp && ev.agent ? avatar(ev.agent, 'xs') : h('i', { class: 'dot ' + (isAp ? 'approval' : '') })), h('div', { class: 't' }, ev.title || ev.type)),
       h('div', { class: 'meta' }, h('span', {}, timeStr(ev.ts)), ev.agent ? h('span', { class: 'tag' }, ev.agent) : null, ev.type ? h('span', { class: 'tag' + (isAp ? ' maroon' : '') }, ev.type) : null,
         ev.undone ? h('span', { class: 'tag maroon' }, 'undone') : null,
+        isSample(ev) ? sampleTag() : null,
         h('button', { class: 'linkbtn', onclick: () => { toggle('e' + ev.id); renderTimeline(); } }, open ? 'hide payload' : 'payload'),
         canUndo ? h('button', { class: 'btn small danger', onclick: (e) => undo(ev, e.target) }, 'Undo') : null),
       open ? h('pre', {}, pretty(ev.payload)) : null));
@@ -262,7 +352,7 @@ function approvalInfo(a) {
   const title = chk.message || pobj.message || pobj.title || pobj.summary || a.kind || 'Approval';
   const what = pobj.summary || pobj.what || pobj.description || (pobj.message && chk.message && pobj.message !== chk.message ? pobj.message : '');
   const ctx = [pobj.vendor || pobj.vendor_id || pobj.brand, pobj.po_id || pobj.po].filter(Boolean).join('  ·  ');
-  return { title, what, ruleName, limit: chk.limit ?? pobj.limit, value: chk.value ?? pobj.value, ctx, payload: p };
+  return { title: rs(title), what: rs(what), ruleName, label: chk.label || '', limit: chk.limit ?? pobj.limit, value: chk.value ?? pobj.value, ctx, payload: p, sample: isSample(a) };
 }
 function renderApprovals() {
   const box = clear($('approvals'));
@@ -277,9 +367,9 @@ function renderApprovals() {
     const ok = h('button', { class: 'btn small primary' }, 'Approve'); const no = h('button', { class: 'btn small reject' }, 'Reject');
     ok.onclick = () => decide('approve', [ok, no]); no.onclick = () => decide('reject', [ok, no]);
     box.append(h('div', { class: 'ap' },
-      h('h4', {}, i.title),
-      i.what ? h('p', {}, i.what) : null,
-      i.ruleName ? h('p', { class: 'rule' }, 'Playbook rule: ' + i.ruleName) : null,
+      h('h4', {}, i.what || i.title, i.sample ? sampleTag() : null),
+      i.what && i.title && i.title !== i.what ? h('p', {}, i.title) : null,
+      i.ruleName || i.label ? h('p', { class: 'rule' }, i.label ? 'Rule: ' + i.label + ' ' : 'Rule ', i.ruleName ? h('span', { class: 'ruletag', title: 'Playbook rule id' }, i.ruleName) : null) : null,
       (i.limit != null || i.value != null) ? h('div', { class: 'lv' }, h('span', {}, 'limit ', h('b', {}, fmt(i.limit))), h('span', {}, 'value ', h('b', {}, fmt(i.value)))) : null,
       h('div', { class: 'acts' }, ok, no, note),
       h('div', { class: 'foot' }, [agentMeta(a.agent).name, i.ctx, timeStr(a.ts)].filter(Boolean).join('  ·  '), ' ',
@@ -288,25 +378,25 @@ function renderApprovals() {
   }
   if (done.length) box.append(h('details', { class: 'decided', open: S.expanded.has('adone') ? true : null, ontoggle: (e) => { if (e.target.open) S.expanded.add('adone'); else S.expanded.delete('adone'); } },
     h('summary', {}, `Decided (${done.length})`),
-    done.map((a) => { const i = approvalInfo(a); return h('div', { class: 'ap done' }, h('b', {}, i.title), ' ', h('span', { class: 'tag ' + (a.status === 'approved' ? 'green' : 'maroon') }, a.status), a.note ? h('div', { class: 'foot' }, a.note) : null); })));
+    done.map((a) => { const i = approvalInfo(a); return h('div', { class: 'ap done' }, h('b', {}, i.what || i.title), ' ', h('span', { class: 'tag ' + (a.status === 'approved' ? 'green' : 'maroon') }, a.status), a.note ? h('div', { class: 'foot' }, a.note) : null); })));
 }
 
 /* ---------- bottom strip ---------- */
 function kv(k, v) { return h('div', { class: 'kv' }, h('span', {}, k), h('span', {}, fmt(v))); }
-function slotText(id) { const s = S.slots.find((x) => x.id === id); return s ? `${s.date || ''} ${s.start || ''}${s.end ? '-' + s.end : ''}`.trim() : (id || '-'); }
+function slotText(id) { const s = S.slots.find((x) => x.id === id); return s ? `${dateStr(s.date || '')} ${s.start || ''}${s.end ? '-' + s.end : ''}`.trim() : (id || '-'); }
 function vendorName(id) { const a = S.terms.find((t) => t.vendor_id === id); return (a && a.vendor_name) || id; }
 function renderBottom() {
   const box = clear($('bottomBody'));
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === S.tab));
   let cards = [];
   if (S.tab === 'pos') cards = S.pos.map((p) => card('po' + p.id, [h('h4', {}, p.id, h('span', { class: 'tag' }, p.status)), kv('Vendor', p.vendor_name || p.vendor_id), kv('Items', p.items), kv('Slot', slotText(p.slot_id)),
-    kv('Qty ordered', p.qty_ordered), kv('Qty dispatched', p.qty_dispatched), kv('Qty received', p.qty_received), p.eta ? kv('ETA', p.eta) : null, p.vehicle_no ? kv('Vehicle', p.vehicle_no) : null]));
+    kv('Qty ordered', p.qty_ordered), kv('Qty dispatched', p.qty_dispatched), kv('Qty received', p.qty_received), p.eta ? kv('ETA', localDt(p.eta)) : null, p.vehicle_no ? kv('Vehicle', p.vehicle_no) : null]));
   else if (S.tab === 'terms') cards = S.terms.map((t) => card('tm' + t.vendor_id + fmt(t.updated_at), [h('h4', {}, vendorName(t.vendor_id), t.status ? h('span', { class: 'tag' }, t.status) : null),
-    kv('Margin %', t.margin_pct), kv('Credit days', t.credit_days), kv('MOQ units', t.moq_units), kv('Promo funding %', t.promo_funding_pct), t.updated_at ? kv('Updated', timeStr(t.updated_at) || t.updated_at) : null]));
-  else if (S.tab === 'apps') cards = S.applications.map((a) => { const docs = asList(a.docs); return card('ap' + a.id, [h('h4', {}, a.brand, h('span', { class: 'tag' }, a.status), h('span', { class: 'tag' }, a.category)),
-    h('ul', { class: 'docs' }, docs.map((d) => { const st = String(d.value ?? ''); const k = st.startsWith('promised') ? 'promised' : st === 'received' ? 'received' : 'missing'; return h('li', { class: k }, `${d.id}: ${st}`); }))]); });
+    kv('Margin', t.margin_pct == null ? '' : t.margin_pct + '%'), kv('Credit days', t.credit_days), kv('MOQ units', t.moq_units), kv('Promo funding', t.promo_funding_pct == null ? '' : t.promo_funding_pct + '%'), t.updated_at ? kv('Updated', timeStr(t.updated_at) || t.updated_at) : null]));
+  else if (S.tab === 'apps') cards = S.applications.map((a) => { const docs = asList(a.docs); return card('ap' + a.id, [h('h4', {}, a.brand, h('span', { class: 'tag' }, a.status), h('span', { class: 'tag' }, humanKey(a.category))),
+    h('ul', { class: 'docs' }, docs.map((d) => { const st = String(d.value ?? ''); const k = st.startsWith('promised') ? 'promised' : st === 'received' ? 'received' : 'missing'; return h('li', { class: k }, `${humanKey(d.id)}: ${humanStatus(st)}`); }))]); });
   else if (S.tab === 'rel' && window.RelUI) { RelUI.render(box); return; }
-  else if (S.tab === 'slots') cards = S.slots.map((s) => card('sl' + s.id, [h('h4', {}, `${s.date || ''} ${s.start || ''}-${s.end || ''}`), kv('Slot', s.id), kv('PO', s.po_id || 'free')]));
+  else if (S.tab === 'slots') cards = S.slots.map((s) => card('sl' + s.id, [h('h4', {}, `${dateStr(s.date || '')} ${s.start || ''}-${s.end || ''}`), kv('Slot', s.id), kv('PO', s.po_id || 'free')]));
   else cards = S.tasks.map((t) => card('tk' + t.id, [h('h4', {}, t.id, h('span', { class: 'tag' }, t.status)), kv('Agent', t.agent), kv('For', t.counterparty_id), h('div', {}, t.goal)]));
   if (!cards.length) box.append(h('div', { class: 'empty' }, 'Nothing here yet.')); else box.append(...cards);
 }
@@ -340,7 +430,7 @@ function renderLatency() {
   const last = C.lat[C.lat.length - 1]; const avg = Math.round(C.lat.reduce((a, b) => a + b, 0) / C.lat.length);
   $('latChip').textContent = `latency ${Math.round(last)} ms (avg ${avg})`;
 }
-$('callBtn').addEventListener('click', () => (C.phase === 'idle' ? startCall() : C.phase === 'live' ? endCall() : null));
+$('callBtn').addEventListener('click', () => (C.phase === 'idle' ? (window.CDJudge && window.CDJudge.active() ? toast('A replay is playing. Stop it to place a live call.', 'info') : startCall()) : C.phase === 'live' ? endCall() : null));
 $('micBtn').addEventListener('click', () => { C.muted = !C.muted; renderCallUi(); });
 $('textForm').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -352,8 +442,13 @@ $('textForm').addEventListener('submit', (e) => {
   $('transcript').append(el); C.localTyped.push({ text: v, el }); tScroll();
   $('textInput').value = '';
 });
+$('moreBtn').addEventListener('click', (e) => { e.stopPropagation(); const m = $('moreMenu'); m.hidden = !m.hidden; $('moreBtn').setAttribute('aria-expanded', String(!m.hidden)); });
+document.addEventListener('click', () => { $('moreMenu').hidden = true; $('moreBtn').setAttribute('aria-expanded', 'false'); });
 $('resetBtn').addEventListener('click', async () => {
+  $('moreMenu').hidden = true;
   if (C.phase !== 'idle') { toast('Hang up before resetting.'); return; }
+  if (window.CDJudge && window.CDJudge.active()) window.CDJudge.stop();
+  if (!(await confirmModal('Reset demo data?', 'This wipes every call, approval, task and edit and restores the starting demo data. It cannot be undone.', 'Reset demo'))) return;
   try { await api('POST', '/api/reset'); S.live = []; callMem = { start: null, end: null, name: '' }; clear($('transcript')).append(h('div', { class: 'empty' }, 'Transcript appears here once the call starts.')); C.lat = []; renderLatency(); await loadState(); toast('Demo reset.', 'info'); }
   catch (e) { toast('Reset failed: ' + e.message); }
 });

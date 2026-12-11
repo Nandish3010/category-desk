@@ -33,11 +33,13 @@ DEFAULT_SUBCATEGORY = "treats"
 # ---------------- loading ----------------
 
 
-def load(today: date | None = None) -> Data:
+def load(today: date | None = None, expire: bool = True) -> Data:
+    """expire=False for the read-only console GETs: expiring holds writes, so it runs from tools and a periodic background task instead."""
     if not get_pack().growth_loaded:
         raise GrowthDataNotLoaded(NOT_LOADED_MESSAGE)
     st = get_store()
-    expire_holds()  # a hold nobody confirmed in 48 h is released before anything reads the slots
+    if expire:
+        expire_holds()  # a hold nobody confirmed in 48 h is released before anything reads the slots
     gaps = []
     for b in st.find("market_benchmarks"):
         latest = st.one("category_metrics", {"subcategory": b["subcategory"]}, order_by="week", desc=True)
@@ -169,13 +171,13 @@ def growth_plan(subcategory: str, budget_inr: int, horizon_weeks: int = 4) -> di
     return plan
 
 
-def current_plan() -> dict[str, Any]:
+def current_plan(expire: bool = True) -> dict[str, Any]:
     """Latest saved plan, else the default (treats, the month's budget, 4 weeks) computed on the fly."""
     st = get_store()
     rows = st.find("g_plans", order_by="ts", desc=True, limit=1)
     if rows:
         return {**rows[0]["plan"], "saved_ts": rows[0]["ts"], "default": False}
-    d = load()
+    d = load(expire=expire)
     budget = int(d.settings.get("month_budget_inr", 500_000))
     return {**calc.growth_plan(d, DEFAULT_SUBCATEGORY, budget, 4), "default": True}
 
@@ -226,13 +228,21 @@ def _best_segment_for_brand(d: Data, brand: dict) -> dict | None:
     return d.segment_by_id.get(segs[0]["segment_id"]) if segs else None
 
 
-def build_asset_package(brand: str, budget_inr: int, smaller_test: bool = False) -> dict[str, Any]:
+def build_asset_package(brand: str, budget_inr: int | None = None, smaller_test: bool = False) -> dict[str, Any]:
+    """budget_inr is what the brand said it can spend; the package is fitted INSIDE it (measured at the opening price the brand would pay).
+    Omitted or 0 means the brand has not named one: the suggested budget is used and the result says so."""
     d = load()
     b, err = _brand_or_err(d, brand)
     if err:
         return err
-    if budget_inr <= 0:
+    stated = bool(budget_inr)
+    if budget_inr is not None and budget_inr < 0:
         return {"ok": False, "error": "budget_inr must be positive"}
+    if not stated:
+        pick = next((p for p in calc.pick_brands(d) if p["brand_id"] == b["id"]), None)
+        budget_inr = int((pick or {}).get("suggested_budget_inr") or 0)
+        if budget_inr <= 0:
+            return {"ok": False, "error": "Ask the brand what budget they have in mind, then build the package within it."}
     pkg = calc.build_package(d, b, int(budget_inr), smaller_test, _best_segment_for_brand(d, b))
     if not pkg["items"]:
         return {"ok": False, "error": f"Nothing unsold fits a budget of {calc.inr_full(budget_inr)} for {b['name']}."}
@@ -258,6 +268,12 @@ def build_asset_package(brand: str, budget_inr: int, smaller_test: bool = False)
                          "contact_role": calc.contact_role(st.get("counterparties", b.get("mkt_counterparty_id") or ""))}  # fmt: skip
     out["price"] = {"opening_price_inr": pkg["price"]["open_total_inr"], "target_price_inr": pkg["price"]["target_total_inr"]}
     out["opening_price_text"] = calc.inr(pkg["price"]["open_total_inr"])
+    over = pkg["price"]["open_total_inr"] > int(budget_inr)
+    out["budget_check"] = {"budget_inr": int(budget_inr), "budget_text": calc.inr(int(budget_inr)), "budget_was_stated_by_brand": stated,
+                           "within_budget": not over,
+                           "message": ("The package is above the brand's budget: say so, do not book it; offer the smaller test or fewer placements."
+                                       if over else "Within the brand's budget." if stated
+                                       else "The brand did not name a budget: this uses our suggested one. Ask what they have in mind before quoting.")}
     out["target_price_text"] = calc.inr(pkg["price"]["target_total_inr"])
     out["next"] = ("Pitch at the opening price. Call quote_package with this package id (and the brand's requested discount off the opening "
                    "price, if any). After a spoken yes call book_assets: it HOLDS the slots for 48 hours; the deal is booked when the "
@@ -399,7 +415,7 @@ def book_assets(ctx, package: str, confirmed: bool = False) -> dict[str, Any]:
     brand = _brand_name(res["brand_id"])
     return {"ok": True, "package_id": package, "brand": brand, "status": "held", "slots_held": res["n"], "held_revenue_inr": res["net"],
             "held_revenue_text": calc.inr(res["net"]), "placements": [i["label"] for i in res["items"]], "hold_hours": HOLD_HOURS,
-            "hold_expires": hold["hold_expires_ts"],
+            "hold_expires": hold["hold_expires_ts"], "hold_expires_text": calc.ist(hold["hold_expires_ts"]),
             "message": f"The slots are HELD for {HOLD_HOURS} hours, not booked yet. Tell the brand: a deal-summary email with a confirm link follows right "
                        f"after this call (within {MAX_EMAIL_DELAY_MIN} minutes), and the booking is final when they confirm it; without confirmation the "
                        f"hold is released after {HOLD_HOURS} hours. Do not say it is booked.",
@@ -431,7 +447,7 @@ def finalize_call_deals(call_id: str) -> list[dict]:
             "Thank you for the call. This is the package we agreed, held for you:", "", *lines, "",
             f"Dates: {min(i['start_date'] for i in pk['items'])} to {max(i['end_date'] for i in pk['items'])}",
             f"Price: {calc.inr_full(net)}",
-            f"Terms: slots are held until {hold['hold_expires_ts']} ({HOLD_HOURS} hours). The booking is final when you confirm; "
+            f"Terms: slots are held until {calc.ist(hold['hold_expires_ts'])} ({HOLD_HOURS} hours). The booking is final when you confirm; "
             "if we do not hear from you the hold is released.", "",
             f"Confirm the booking: {link}", "", "Compass, category team",
         ])  # fmt: skip
@@ -447,6 +463,26 @@ def finalize_call_deals(call_id: str) -> list[dict]:
     if out:
         bus.publish({"type": "state_changed"})
     return out
+
+
+def peek_booking(token: str) -> dict[str, Any]:
+    """Read-only look at a confirmation link (what GET shows): status unknown | booked | expired | pending. Never changes anything."""
+    st = get_store()
+    rows = st.find("g_outbox", {"token": token})
+    if not rows:
+        return {"status": "unknown", "message": "This confirmation link is not valid."}
+    pk = st.get("g_packages", rows[0]["package_id"])
+    brand = _brand_name(pk["brand_id"])
+    if pk["status"] == "booked":
+        return {"status": "booked", "brand": brand, "package_id": pk["id"], "message": "Already confirmed. Thank you."}
+    hold = (pk.get("quote") or {}).get("hold") or {}
+    if pk["status"] != "verbal_yes" or (hold.get("hold_expires_ts") and clock.parse(hold["hold_expires_ts"]) <= clock.now()):
+        return {"status": "expired", "brand": brand, "package_id": pk["id"],
+                "message": "The hold on these slots has expired, so they were released. Our team will follow up with you."}
+    placements = [i["label"] for i in pk["items"]]
+    net = int((pk.get("quote") or {}).get("net_total_inr") or 0)
+    return {"status": "pending", "brand": brand, "package_id": pk["id"], "placements": placements, "net_total_text": calc.inr(net),
+            "hold_until": hold.get("hold_expires_ts"), "message": "Please confirm this booking."}
 
 
 def confirm_booking(token: str) -> dict[str, Any]:

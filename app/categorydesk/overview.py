@@ -12,7 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from . import clock, relationships, rules
+from . import clock, readcache, relationships, rules
 from .agents import AGENTS
 from .growth import GrowthDataNotLoaded
 from .growth.calc import inr
@@ -166,6 +166,8 @@ def _approval_actions(ctx: _Ctx) -> list[dict]:
             [{"label": "Approve", "op": "approve", "approval_id": ap["id"]}, {"label": "Reject", "op": "reject", "approval_id": ap["id"]},
              _open_call(cp, ap["agent"])],
             cp, ap.get("rule"), check.get("message"), ap["ts"]))  # fmt: skip
+        if payload.get("seeded"):
+            out[-1]["sample"] = True
     return out
 
 
@@ -187,7 +189,7 @@ def _held_booking_actions(ctx: _Ctx) -> list[dict]:
         why = (
             "Hold expired; slots are about to be released"
             if left_h is not None and left_h <= 0
-            else f"Held until {expires}; the brand has not confirmed by email yet"
+            else f"Held until {clock.ist(expires)}; the brand has not confirmed by email yet"
             if expires
             else "Held; awaiting the brand's email confirmation"
         )
@@ -487,6 +489,11 @@ def _default_cp(agent_id: str, ctx: _Ctx) -> str | None:
     return pick["id"] if pick else None
 
 
+def _is_sample_call(c: dict) -> bool:
+    """Seeded demo history (activity_seed ids CALL-ACTnn), not a call anybody placed."""
+    return bool(c.get("seeded")) or str(c.get("id", "")).startswith("CALL-ACT")
+
+
 def _last_call(agent_id: str, ctx: _Ctx, ended_summary: dict[str, str]) -> dict | None:
     rows = [c for c in ctx.calls if c["agent"] == agent_id]
     if not rows:
@@ -500,6 +507,7 @@ def _last_call(agent_id: str, ctx: _Ctx, ended_summary: dict[str, str]) -> dict 
         "ts": c["ended"] or c["started"],
         "counterparty_name": ctx.name(c["counterparty_id"]),
         "summary": summary,
+        "sample": _is_sample_call(c),
     }
 
 
@@ -545,7 +553,8 @@ def build_agents(ctx: _Ctx, errors: dict[str, str]) -> list[dict]:
                 focus = f"{inr(held)} of ad slots held, waiting for the brand's email confirmation"
             return {
                 "id": aid, "name": a["name"], "role": a["role"], "status": status,
-                "calls_today": sum(1 for c in mine if _day_of(c["started"]) == ctx.today), "calls_total": len(mine),
+                "calls_today": sum(1 for c in mine if _day_of(c["started"]) == ctx.today and not _is_sample_call(c)),
+                "calls_sample": sum(1 for c in mine if _is_sample_call(c)), "calls_total": len(mine),
                 "tasks_done": sum(1 for t in tasks if t["agent"] == aid and t["status"] == "done"),
                 "tasks_open": sum(1 for t in tasks if t["agent"] == aid and t["status"] != "done"),
                 "actions_done": sum(1 for e in ctx.events if e["agent"] == aid and e["type"] in ACTION_TYPES and not e["undone"]),
@@ -703,7 +712,7 @@ def build_focus(ctx: _Ctx, errors: dict[str, str]) -> tuple[list[dict], int | No
 
 SOURCES = {
     "actions": "Pending approvals, g_packages held awaiting email confirmation, open promises past due, calls (dropped / empty / escalated) and disputes due within 2 days",
-    "calls_today": "calls table: rows whose started date is today (UTC)",
+    "calls_today": "calls table: rows whose started date is today (UTC), not counting the seeded sample history",
     "success_rate": "Ended calls with at least one non-undone tool, write, approval or booking event, divided by ended calls (events.call_id)",
     "avg_latency_ms": "Mean of the latency_ms lists in the payload of 'Call ended' events (measured on the call websocket)",
     "actions_done": "events of type tool or write for the agent that were not undone",
@@ -738,7 +747,8 @@ def build_overview() -> dict[str, Any]:
     )
     out = {
         "today": ctx.today, "generated_at": ctx.now.isoformat(timespec="seconds"),
-        "headline": {"actions": len(actions), "calls_today": sum(a.get("calls_today", 0) for a in agents), "value_text": value_text,
+        "headline": {"actions": len(actions), "calls_today": sum(a.get("calls_today", 0) for a in agents),
+                     "calls_sample": sum(a.get("calls_sample", 0) for a in agents), "value_text": value_text,
                      "at_risk": at_risk},
         "actions": actions, "agents": agents, "focus": focus, "sources": SOURCES,
     }  # fmt: skip
@@ -748,5 +758,6 @@ def build_overview() -> dict[str, Any]:
 
 
 @router.get("/api/overview")
+@readcache.cached("overview")
 def overview() -> dict[str, Any]:
     return build_overview()

@@ -26,7 +26,7 @@ def test_rest_basics():
         ag = {a["id"]: a for a in c.get("/api/agents").json()}
         assert set(ag) == {"compass", "beacon", "anchor", "harbor"}
         assert "DRV-07" in [x["id"] for x in ag["harbor"]["counterparties"]]
-        assert c.post("/api/approvals/NOPE", json={"decision": "approve"}).status_code == 400
+        assert c.post("/api/approvals/NOPE", json={"decision": "approve"}).status_code == 404
         assert c.post("/api/events/9999/undo").status_code == 409
         assert c.post("/api/reset").json()["ok"]
 

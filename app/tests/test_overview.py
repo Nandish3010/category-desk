@@ -46,7 +46,7 @@ def test_endpoint_returns_contract_keys():
     assert KEYS <= set(o) and o["today"] == clock.now().date().isoformat()
     assert {a["id"] for a in o["agents"]} == {"anchor", "beacon", "compass", "harbor"}
     assert all(AGENT_KEYS <= set(a) for a in o["agents"])
-    assert set(o["headline"]) == {"actions", "calls_today", "value_text", "at_risk"}
+    assert set(o["headline"]) == {"actions", "calls_today", "calls_sample", "value_text", "at_risk"}
     assert o["headline"]["actions"] == len(o["actions"])
     assert "errors" not in o
 

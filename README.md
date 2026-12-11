@@ -29,6 +29,7 @@ Built for the *Build with Google Gemini* hackathon, track **Voice-Driven Agentic
   Concessions trade value (extra days, a bonus push notification, a bundle) before price.
 - **Two-step booking.** A spoken yes after a read-back **holds** the slots for 48 hours. Within 5 minutes of the call ends Compass emails the brand a deal summary with a confirm link (to an outbox in the console in the prototype). The brand's confirm link books it. No confirmation in 48 hours releases the hold and creates a follow-up task.
 - **A growth plan that spends only what pays back.** Budget goes in Rs 1,000 steps to the brand and asset placement whose next rupee earns the most incremental gross margin, with diminishing returns per placement, and stops when the margin no longer exceeds the spend. If the whole budget cannot be deployed profitably Compass says how much it would put to work and that the rest does not pay back. Vendor co-funding is shown as upside, never added to the plan.
+- **Stock-outs and price gaps.** Python forecasts demand per SKU (weekday pattern plus trend), counts stock on order, ranks stock-out risks and suggests case-pack-rounded orders; Compass drafts and submits POs (above the value limit or off the forecast they go to the manager) and Harbor confirms the quantity and dispatch date with the vendor. Compass also reports price gaps against three (invented) competitors with the margin impact of matching; price changes always go to approvals, and a match below the margin floor becomes a vendor-funding task for Anchor.
 - **Leadership meetings, both ways.** A vendor-facing agent checks relationship readiness and proposes a meeting with the vendor's founder or sales head (or says it will raise it with the manager and logs the promise); or the category manager asks Compass to set one up and the vendor-facing agent agrees the time. Compass then prepares the manager: a written brief plus **presentation prep** (slide-by-slide outline with the numbers for each slide, the story, likely questions with answers, the ask to close on).
 - **Phone-ready.** A Twilio Media Streams bridge (`/twilio/voice`, `/twilio/stream`; Exotel variant at `/exotel/stream`) runs the same agents over a phone line.
 - **Cloud-ready.** Runs on Cloud Run (asia-south1) with Firestore; SQLite locally. The whole test suite runs against both stores.
@@ -65,13 +66,19 @@ Code is in [`app/`](app): `categorydesk/` (engine, agents, tools, rules, store, 
 
 ```bash
 cd app
-make setup                       # installs with uv
-echo "GEMINI_API_KEY=..." > ../.env
+make setup                       # installs with uv (make finds uv on PATH; override with UV=/path/to/uv)
+cp ../.env.example ../.env       # then edit ../.env: pick one backend, below
 make dev                         # http://localhost:8080
-make test
+make test && make lint
 ```
 
-Without a key the app runs in mock mode with scripted calls. `scripts/phone_sim.py` reproduces the telephony latency report; `scripts/live_checks.py` reruns the typed live checks.
+Backends (set in `../.env`; see [`.env.example`](.env.example)):
+
+- **No key at all:** mock mode with scripted calls. Nothing is billed.
+- **AI Studio:** `GEMINI_API_KEY=...` and `GOOGLE_GENAI_USE_VERTEXAI=0`.
+- **Vertex AI:** `gcloud auth application-default login`, then `GOOGLE_CLOUD_PROJECT=<your project>` (Vertex is used only when this is set explicitly or on Cloud Run; there is no built-in project).
+
+Locally `DEMO_PASSCODE` is optional (unset means open). On Cloud Run an unset passcode refuses calls and writes. The phone bridge (`/twilio/*`, `/exotel/stream`) is off unless `TELEPHONY_ENABLED=1` and needs `TWILIO_AUTH_TOKEN` or `EXOTEL_STREAM_KEY`. `scripts/phone_sim.py` reproduces the telephony latency report (it starts its own server with these set); `scripts/live_checks.py` reruns the typed live checks.
 
 ## Deploy
 

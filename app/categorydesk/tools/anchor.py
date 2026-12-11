@@ -193,6 +193,9 @@ def record_agreement(ctx: CallContext, vendor: str, margin_pct: float, credit_da
     """
     if not confirmed:
         return refuse()
+    for name, val, hi in (("credit_days", credit_days, 180), ("margin_pct", margin_pct, 100)):  # range-check before anything is written
+        if isinstance(val, bool) or not isinstance(val, int | float) or not 0 <= val <= hi:
+            return {"ok": False, "error": f"{name} must be between 0 and {hi}; ask the vendor to repeat the figure."}
     v = _vendor(vendor)
     if not v:
         return {"ok": False, "error": f"No vendor {vendor}"}

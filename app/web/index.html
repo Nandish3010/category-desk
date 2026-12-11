@@ -6,6 +6,7 @@
 <title>Category Desk console</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="overview.css">
+<link rel="stylesheet" href="judge.css">
 </head>
 <body>
 <header class="topbar">
@@ -16,8 +17,13 @@
   <span id="packBadge" class="badge">category: ...</span>
   <span id="evStatus" class="evstatus" title="/ws/events connection"><i></i><span>events</span></span>
   <span class="spacer"></span>
-  <button id="resetBtn" class="btn ghost-light">Reset demo</button>
+  <div class="moremenu">
+    <button id="moreBtn" class="btn ghost-light morebtn-icon" aria-haspopup="menu" aria-expanded="false" aria-label="More options" title="More options">&#8943;</button>
+    <div id="moreMenu" class="moremenu-pop" role="menu" hidden><button id="resetBtn" role="menuitem">Reset demo data&hellip;</button></div>
+  </div>
 </header>
+
+<div id="startBar" class="startbar" role="region" aria-label="Start here"></div>
 
 <main class="overview" id="overviewView"></main>
 
@@ -32,6 +38,9 @@
     <div class="row">
       <button id="callBtn" class="btn primary wide">Call</button>
     </div>
+    <div id="replayRow" class="replayrow"></div>
+    <div id="callNote" class="callnote" hidden></div>
+    <div id="replayBar" class="replaybar" hidden></div>
     <div class="row status">
       <button id="micBtn" class="mic" title="Click to mute / unmute" disabled>MIC</button>
       <span id="micState" class="micstate">idle</span>
@@ -78,5 +87,6 @@
 <script src="growth.js"></script>
 <script src="relationships.js"></script>
 <script src="overview.js"></script>
+<script src="judge.js"></script>
 </body>
 </html>

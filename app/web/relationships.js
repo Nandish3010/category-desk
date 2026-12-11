@@ -81,13 +81,13 @@ window.RelUI = (() => {
         h('span', {}, d.label), h('span', { class: 'bar' }, h('i', { class: band(d.score), style: `width:${d.score}%` })), h('span', { class: 'dv' }, d.display)));
     }
     const po = p.promises_open || { ours: [], theirs: [] };
-    const pl = (items) => items.map((x) => h('li', { class: x.overdue ? 'overdue' : '' }, short(x.text, 52) + (x.due ? ` (${x.due})` : '')));
+    const pl = (items) => items.map((x) => h('li', { class: x.overdue ? 'overdue' : '' }, short(x.text, 52) + (x.due ? ` (${dateStr(x.due)})` : ''), isSampleId(x.id) ? [' ', sampleTag()] : null));
     kids.push(h('div', { class: 'sec' }, 'Open promises'),
       po.ours.length ? h('div', { class: 'k' }, 'We promised') : null, po.ours.length ? h('ul', {}, pl(po.ours)) : null,
       po.theirs.length ? h('div', { class: 'k' }, 'They promised') : null, po.theirs.length ? h('ul', {}, pl(po.theirs)) : null,
       !po.ours.length && !po.theirs.length ? h('div', { class: 'none' }, 'None open') : null);
     kids.push(h('div', { class: 'sec' }, 'Last interactions'),
-      (p.interactions || []).length ? h('ul', {}, p.interactions.map((i) => h('li', {}, `${(i.ts || '').slice(0, 10)}${i.agent ? ' ' + i.agent : ''}: ${short(i.summary, 70)}`))) : h('div', { class: 'none' }, 'No calls yet'));
+      (p.interactions || []).length ? h('ul', {}, p.interactions.map((i) => h('li', {}, `${dateStr((i.ts || '').slice(0, 10))}${i.agent ? ' ' + i.agent : ''}: ${short(i.summary, 70)}`, isSampleId(i.id || i.call_id) ? [' ', sampleTag()] : null))) : h('div', { class: 'none' }, 'No calls yet'));
     const ins = p.insights || { shared: [], received: [] };
     if (cp.kind === 'brand' || cp.kind === 'vendor') {
       kids.push(h('div', { class: 'sec' }, 'Insights'),

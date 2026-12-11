@@ -26,7 +26,7 @@
     return (n ? `${g}, ${n}` : g) + ' · ' + day;
   }
   function ageText(a) {
-    if (a.due) return 'Due ' + a.due;
+    if (a.due) return 'Due ' + dateStr(a.due);
     const m = tsMs(a.ts); if (m == null) return '';
     const mins = Math.max(0, Math.round((Date.now() - m) / 60000));
     if (mins < 1) return 'Just now';
@@ -68,13 +68,14 @@
   const SEV_RANK = { high: 0, medium: 1, low: 2 };
   const sevOf = (a) => (SEV_RANK[a.severity] != null ? a.severity : 'low');
   const sevColor = (s) => (s === 'high' ? 'var(--maroon)' : s === 'medium' ? 'var(--amber)' : 'var(--muted)');
-  function tile(label, value, color) {
-    return h('div', { class: 'cc-tile' }, h('div', { class: 'cc-tile-n', style: 'color:' + color }, value), h('div', { class: 'cc-tile-l' }, label));
+  function tile(label, value, color, sub) {
+    return h('div', { class: 'cc-tile' }, h('div', { class: 'cc-tile-n', style: 'color:' + color }, value), h('div', { class: 'cc-tile-l' }, label),
+      sub ? h('div', { class: 'cc-tile-sub', title: 'Seeded demo history, not calls anyone placed' }, sub) : null);
   }
   /* the design's "ads booked" tile: Compass's booked value (its scorecard headline), so the tile never reads "no data" */
   function adsBooked(d) {
     const c = (d.agents || []).find((x) => x.id === 'compass');
-    return (c && c.value && c.value.display) || '—';
+    return rs((c && c.value && c.value.display) || '—');
   }
   function renderBrief(d) {
     const hd = d.headline || {};
@@ -84,7 +85,7 @@
       h('div', { class: 'cc-brief-text' }, h('div', { class: 'cc-hello' }, greeting()), h('h1', { id: 'ccHello' }, title)),
       h('div', { class: 'cc-tiles' },
         tile('need you', num(hd.actions), 'var(--maroon)'),
-        tile('calls today', num(hd.calls_today), 'var(--navy)'),
+        tile('calls today', num(hd.calls_today), 'var(--navy)', hd.calls_sample ? `+ ${num(hd.calls_sample)} earlier (sample)` : null),
         tile('ads booked', adsBooked(d), 'var(--navy)'),
         tile('relationships at risk', num(hd.at_risk), 'var(--amber)')));
   }
@@ -111,11 +112,11 @@
     });
     return h('article', { class: 'cc-hero' },
       h('div', { class: 'cc-hero-main' },
-        h('div', { class: 'cc-hero-meta' }, h('span', { class: 'cc-top' }, 'Top priority'), h('span', {}, meta)),
-        h('h3', {}, a.title || ''),
-        a.why || a.rule ? h('p', { class: 'cc-hero-why' }, a.why || '', a.why && a.rule ? ' ' : '', a.rule ? ['Playbook rule ', h('b', {}, a.rule)] : null) : null,
+        h('div', { class: 'cc-hero-meta' }, h('span', { class: 'cc-top' }, 'Top priority'), h('span', {}, meta), a.sample ? sampleTag() : null),
+        h('h3', {}, rs(a.title || '')),
+        a.why || a.rule ? h('p', { class: 'cc-hero-why' }, rs(a.why || ''), a.why && a.rule ? ' ' : '', a.rule ? ['Rule ', h('span', { class: 'ruletag', title: 'Playbook rule id' }, a.rule)] : null) : null,
         a.recommendation ? h('div', { class: 'cc-rec' }, a.agent ? avatar(a.agent, 'sm') : null,
-          h('div', {}, h('div', { class: 'cc-rec-h', style: `color: var(--c-${a.agent}, var(--navy))` }, `${name} recommends`), h('div', {}, a.recommendation))) : null),
+          h('div', {}, h('div', { class: 'cc-rec-h', style: `color: var(--c-${a.agent}, var(--navy))` }, `${name} recommends`), h('div', {}, rs(a.recommendation)))) : null),
       h('div', { class: 'cc-hero-btns' }, bEls));
     // sev kept for future styling
   }
@@ -126,8 +127,8 @@
       h('div', { class: 'cc-rank' }, String(rank)),
       a.agent ? avatar(a.agent, 'sm', 'cc-av32') : null,
       h('div', { class: 'cc-qmain' },
-        h('div', { class: 'cc-qhead' }, h('span', { class: 'cc-qkind', style: 'color:' + sevColor(sev) }, KIND[a.kind] || a.kind || 'Action'), h('b', {}, a.title || '')),
-        a.why ? h('div', { class: 'cc-qwhy' }, a.why) : null),
+        h('div', { class: 'cc-qhead' }, h('span', { class: 'cc-qkind', style: 'color:' + sevColor(sev) }, KIND[a.kind] || a.kind || 'Action'), h('b', {}, rs(a.title || '')), a.sample ? sampleTag() : null),
+        a.why ? h('div', { class: 'cc-qwhy' }, rs(a.why)) : null),
       h('div', { class: 'cc-qdue', style: 'color:' + sevColor(sev) }, ageText(a)),
       h('div', { class: 'cc-qbtns' }, btns.map((b, i) => btnEl(b, i === 0 ? 'outline' : 'link'))));
   }
@@ -203,18 +204,18 @@
         h('span', { class: 'cc-pill ' + SMAP[st][1] }, SMAP[st][0])),
       h('div', {},
         h('div', { class: 'cc-value-l' }, v.label || ''),
-        h('div', { class: 'cc-value-n' }, v.display == null ? '—' : v.display),
-        v.sub ? h('div', { class: 'cc-value-s' }, v.sub) : null,
+        h('div', { class: 'cc-value-n' }, v.display == null ? '—' : rs(String(v.display))),
+        v.sub ? h('div', { class: 'cc-value-s' }, rs(v.sub)) : null,
         prog != null ? h('div', { class: 'cc-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': prog }, h('i', { style: `width:${prog}%;background:${col}` })) : null),
       h('div', { class: 'cc-minis' },
-        stat('calls', num(a.calls_today)),
+        stat('calls today', num(a.calls_today), a.calls_sample ? `${num(a.calls_today)} real calls today. ${num(a.calls_sample)} earlier calls are sample history.` : 'Real calls today'),
         stat('done', num(a.actions_done), `${num(a.actions_done)} actions, ${num(a.tasks_done)} tasks done`),
         stat('success', a.success_rate == null ? '—' : a.success_rate + '%', a.success_basis || 'No ended calls yet'),
         stat('reply', lat == null ? '—' : (lat / 1000).toFixed(1) + ' s', lat == null ? 'No latency data yet' : `${num(lat)} ms average over ${a.latency_calls || 0} calls`, lat != null && lat > 1500 ? 'var(--maroon)' : null)),
       h('div', { class: 'cc-last' },
-        lc ? [h('div', { class: 'cc-last-h' }, 'Last call · ' + [timeStr(lc.ts), lc.counterparty_name].filter(Boolean).join(' · ')), h('div', { class: 'cc-clamp2' }, lc.summary || '')]
+        lc ? [h('div', { class: 'cc-last-h' }, 'Last call · ' + [timeStr(lc.ts), lc.counterparty_name].filter(Boolean).join(' · '), lc.sample ? [' ', sampleTag()] : null), h('div', { class: 'cc-clamp2' }, rs(lc.summary || ''))]
            : h('div', { class: 'cc-last-h' }, 'No calls yet')),
-      a.focus ? h('div', { class: 'cc-focusbox cc-f-' + st }, a.focus) : null,
+      a.focus ? h('div', { class: 'cc-focusbox cc-f-' + st }, rs(a.focus)) : null,
       h('button', { class: 'cc-callbtn', type: 'button', onclick: () => openCall(a.id, a.default_counterparty_id) }, 'Call with ' + a.name));
   }
   function renderAgents(d) {
@@ -231,8 +232,8 @@
     const why = Array.isArray(f.why) ? f.why : (f.why ? [f.why] : []);
     return h('div', { class: 'cc-fitem' },
       h('div', { class: 'cc-fmain' },
-        h('b', {}, f.title || ''),
-        why.length ? h('div', { class: 'cc-fwhy' }, why.join(' · ')) : null,
+        h('b', {}, rs(f.title || '')),
+        why.length ? h('div', { class: 'cc-fwhy' }, rs(why.join(' · '))) : null,
         f.button ? btnEl(f.button, 'link') : null),
       h('span', { class: 'cc-score cc-sc-' + tone, title: sc == null ? null : 'Score ' + sc + ' of 100' }, sc == null ? word : String(sc)));
   }

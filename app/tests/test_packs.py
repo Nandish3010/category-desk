@@ -76,7 +76,7 @@ def test_boots_and_seeds_with_each_pack(pack):
 def test_relationship_seed_follows_the_pack(pack):
     ids = pack.ids
     s = {c: rel.health(c)["score"] for c in (ids["strong_cp"], ids["new_cp"], ids["risk_cp"])}
-    assert s[ids["strong_cp"]] >= 75 > s[ids["new_cp"]] > s[ids["risk_cp"]]
+    assert s[ids["strong_cp"]] >= 75 and s[ids["strong_cp"]] > s[ids["new_cp"]] > s[ids["risk_cp"]]  # delivery drivers = the vendor scorecard
     assert rel.readiness(ids["strong_cp"])["verdict"] == "ready" and rel.readiness(ids["risk_vendor"])["verdict"] == "needs_attention"
     insight = call("anchor", "share_insight", cp=ids["strong_cp"], vendor=ids["strong_cp"])
     assert insight["ok"] and insight["insight"] in (pack.rel_text["sig_strong_own"], pack.rel_text["sig_strong_cat"])  # never the competitor line

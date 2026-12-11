@@ -11,13 +11,23 @@ from categorydesk.main import app
 from categorydesk.session import iter_client, safe_send_bytes
 
 TOKEN = "test-token-123"
+EXOTEL_KEY = "exotel-test-key"
 
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
-    monkeypatch.delenv("TWILIO_AUTH_TOKEN", raising=False)
+    monkeypatch.setenv("TWILIO_AUTH_TOKEN", TOKEN)
     monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
+    monkeypatch.setenv("TELEPHONY_ENABLED", "1")
+    monkeypatch.setenv("EXOTEL_STREAM_KEY", EXOTEL_KEY)
     telephony.CALL_LOG.clear()
+
+
+SIGNED = {"x-twilio-signature": telephony.twilio_signature(TOKEN, "ws://testserver/twilio/stream", {})}
+
+
+def voice_sig(path_qs, form, base="http://testserver"):
+    return {"x-twilio-signature": telephony.twilio_signature(TOKEN, base + path_qs, form)}
 
 
 def start_msg(**params):
@@ -60,7 +70,7 @@ def pcm24(ms=40):
 
 
 def test_start_media_stop_runs_a_full_mock_call():
-    with TestClient(app) as c, c.websocket_connect("/twilio/stream") as ws:
+    with TestClient(app) as c, c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
         ws.send_text(json.dumps({"event": "connected", "protocol": "Call", "version": "1.0.0"}))
         ws.send_text(json.dumps(start_msg()))
         for i in range(10):
@@ -81,7 +91,7 @@ def test_start_media_stop_runs_a_full_mock_call():
 
 
 def test_unknown_counterparty_reports_error_and_closes():
-    with TestClient(app) as c, c.websocket_connect("/twilio/stream") as ws:
+    with TestClient(app) as c, c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
         ws.send_text(json.dumps(start_msg(counterparty="NOPE")))
         with pytest.raises(Exception):  # noqa: B017
             for _ in range(20):
@@ -108,7 +118,7 @@ def test_audio_out_is_mulaw_frames_then_clear_on_interrupt(monkeypatch):
                 break
 
     fake_engine(monkeypatch, script)
-    with TestClient(app) as c, c.websocket_connect("/twilio/stream") as ws:
+    with TestClient(app) as c, c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
         ws.send_text(json.dumps(start_msg()))
         ws.send_text(json.dumps(media(b"\xff" * 160, 1)))
         ws.send_text(json.dumps(media(b"\xff" * 160, 2)))
@@ -140,7 +150,7 @@ def test_outbound_track_media_is_ignored(monkeypatch):
                 break
 
     fake_engine(monkeypatch, script)
-    with TestClient(app) as c, c.websocket_connect("/twilio/stream") as ws:
+    with TestClient(app) as c, c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
         ws.send_text(json.dumps(start_msg()))
         m = media(b"\xff" * 160)
         m["media"]["track"] = "outbound"
@@ -163,7 +173,7 @@ def test_exotel_variant_uses_pcm16_8k_and_snake_case(monkeypatch):
 
     fake_engine(monkeypatch, script)
     start = {"event": "start", "stream_sid": "EX1", "start": {"stream_sid": "EX1", "call_sid": "C1", "custom_parameters": {"agent": "harbor", "counterparty": "DRV-07"}}}  # fmt: skip
-    with TestClient(app) as c, c.websocket_connect("/exotel/stream?agent=harbor") as ws:
+    with TestClient(app) as c, c.websocket_connect(f"/exotel/stream?agent=harbor&key={EXOTEL_KEY}") as ws:
         ws.send_text(json.dumps(start))
         ws.send_text(json.dumps({"event": "media", "stream_sid": "EX1", "media": {"payload": base64.b64encode(b"\x00" * 320).decode()}}))
         got = recv_until(ws, "clear")
@@ -178,13 +188,14 @@ def test_exotel_variant_uses_pcm16_8k_and_snake_case(monkeypatch):
 
 def test_twiml_endpoint():
     with TestClient(app) as c:
-        r = c.post("/twilio/voice?agent=harbor&counterparty=DRV-07", data={"CallSid": "CA1"})
+        q = "/twilio/voice?agent=harbor&counterparty=DRV-07"
+        r = c.post(q, data={"CallSid": "CA1"}, headers=voice_sig(q, {"CallSid": "CA1"}))
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/xml")
         assert '<Stream url="ws://testserver/twilio/stream">' in r.text
         assert '<Parameter name="agent" value="harbor"/>' in r.text
         assert '<Parameter name="counterparty" value="DRV-07"/>' in r.text
-        assert c.post("/twilio/voice?agent=nope").status_code == 400
-        r = c.post("/twilio/voice", headers={"x-forwarded-proto": "https", "x-forwarded-host": "cd.run.app"})
+        assert c.post("/twilio/voice?agent=nope", headers=voice_sig("/twilio/voice?agent=nope", {})).status_code == 400
+        r = c.post("/twilio/voice", headers={"x-forwarded-proto": "https", "x-forwarded-host": "cd.run.app", **voice_sig("/twilio/voice", {}, "https://cd.run.app")})
         assert '<Stream url="wss://cd.run.app/twilio/stream">' in r.text
         assert 'value="harbor"' in r.text and 'value="DRV-07"' in r.text  # defaults
 
@@ -220,12 +231,68 @@ def test_stream_requires_valid_signature_when_token_set(monkeypatch):
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://cd.example.com")
     with TestClient(app) as c:
         with pytest.raises(Exception):  # noqa: B017
-            with c.websocket_connect("/twilio/stream") as ws:
+            with c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
                 ws.receive_text()
         sig = telephony.twilio_signature(TOKEN, "wss://cd.example.com/twilio/stream", {})
         with c.websocket_connect("/twilio/stream", headers={"x-twilio-signature": sig}) as ws:
             ws.send_text(json.dumps(start_msg()))
             ws.send_text(json.dumps({"event": "stop"}))
+
+
+def test_telephony_off_by_default(monkeypatch):
+    monkeypatch.delenv("TELEPHONY_ENABLED")
+    with TestClient(app) as c:
+        q = "/twilio/voice?agent=harbor"
+        assert c.post(q, headers=voice_sig(q, {})).status_code == 404
+        for url, hdr in (("/twilio/stream", SIGNED), (f"/exotel/stream?key={EXOTEL_KEY}", {})):
+            with pytest.raises(Exception):  # noqa: B017  refused during the handshake
+                with c.websocket_connect(url, headers=hdr) as ws:
+                    ws.receive_text()
+
+
+def test_twilio_fails_closed_without_auth_token(monkeypatch):
+    monkeypatch.delenv("TWILIO_AUTH_TOKEN")
+    with TestClient(app) as c:
+        assert c.post("/twilio/voice?agent=harbor", data={}).status_code == 403
+        with pytest.raises(Exception):  # noqa: B017
+            with c.websocket_connect("/twilio/stream") as ws:
+                ws.receive_text()
+
+
+def test_exotel_requires_the_stream_key(monkeypatch):
+    with TestClient(app) as c:
+        for url in ("/exotel/stream?agent=harbor", "/exotel/stream?agent=harbor&key=wrong"):
+            with pytest.raises(Exception):  # noqa: B017
+                with c.websocket_connect(url) as ws:
+                    ws.receive_text()
+        monkeypatch.delenv("EXOTEL_STREAM_KEY")  # unset key: fail closed even for an empty `key`
+        for url in ("/exotel/stream?agent=harbor", "/exotel/stream?agent=harbor&key="):
+            with pytest.raises(Exception):  # noqa: B017
+                with c.websocket_connect(url) as ws:
+                    ws.receive_text()
+
+
+def test_phone_call_does_not_need_or_carry_the_demo_passcode(monkeypatch):
+    """The carrier is authenticated by signature; the passcode is never injected, yet the call is placed even when a passcode is set."""
+    monkeypatch.setenv("DEMO_PASSCODE", "Secret99")
+    seen = {}
+
+    async def script(ws, ctx):
+        seen["trusted"] = getattr(ws, "trusted", False)
+        async for kind, _ in iter_client(ws):
+            if kind == "stop":
+                break
+
+    fake_engine(monkeypatch, script)
+
+    with TestClient(app) as c, c.websocket_connect("/twilio/stream", headers=SIGNED) as ws:
+        ws.send_text(json.dumps(start_msg()))
+        ws.send_text(json.dumps({"event": "stop"}))
+        with pytest.raises(Exception):  # noqa: B017
+            for _ in range(20):
+                ws.receive_text()
+    assert seen["trusted"] is True
+    assert "Secret99" not in json.dumps(list(telephony.CALL_LOG))
 
 
 def test_debug_endpoint_gated(monkeypatch):

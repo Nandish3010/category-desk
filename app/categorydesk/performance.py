@@ -114,7 +114,7 @@ def vendor_scorecard(vendor_id: str, ops: Ops | None = None, today: date | None 
     if last4["otif_pct"] is not None:
         say.append(f"in the last four weeks {last4['otif_pct']:.0f} percent of orders came on time and in full (our target is {t['otif_pct']:.0f})")
     if overall["fill_rate_pct"] is not None:
-        say.append(f"over 90 days they sent {overall['fill_rate_pct']:.0f} percent of what we ordered (our target is {t['fill_rate_pct']:.0f})")
+        say.append(f"over {t['window_days']} days they sent {overall['fill_rate_pct']:.0f} percent of what we ordered (our target is {t['fill_rate_pct']:.0f})")
     if worst:
         say.append(f"most of the shortfall is on {worst[0]['sku']}")
     return {"ok": True, "vendor_id": vendor_id, "vendor": vendor["name"], "has_history": True, "window_days": t["window_days"], "overall": overall,
@@ -132,9 +132,10 @@ def context_text(vendor_id: str, ops: Ops | None = None) -> str:
         return ""
     o, l4, b = sc["overall"], sc["last_4_weeks"], sc["before_that"]
     lines = [f"Delivery performance of {sc['vendor']} (computed from their last {sc['window_days']} days of orders; quote these in plain words, say 'on time and in full', never an abbreviation):",
-             f"- Last 4 weeks: {l4['pos']} orders, {l4['otif_pct']}% on time and in full, fill {l4['fill_rate_pct']}%, {l4['short_shipments']} short, average delay when late {l4['avg_delay_days']} days.",
+             (f"- Last 4 weeks: {l4['pos']} orders, {l4['otif_pct']}% on time and in full, fill {l4['fill_rate_pct']}%, {l4['short_shipments']} short, average delay when late {l4['avg_delay_days']} days."
+              if l4["pos"] and l4["otif_pct"] is not None else "- Last 4 weeks: no orders in this window."),
              f"- Before that: {b['pos']} orders, {b['otif_pct']}% on time and in full, fill {b['fill_rate_pct']}%." if b["pos"] else "- No earlier orders to compare.",
-             f"- 90 days: fill rate {o['fill_rate_pct']}%, on time and in full {o['otif_pct']}%, on time {o['on_time_pct']}%. Our targets: fill {sc['targets']['fill_rate_pct']:.0f}%, on time and in full {sc['targets']['otif_pct']:.0f}%. Trend: {sc['trend']['direction']}."]  # fmt: skip
+             f"- {sc['window_days']} days: fill rate {o['fill_rate_pct']}%, on time and in full {o['otif_pct']}%, on time {o['on_time_pct']}%. Our targets: fill {sc['targets']['fill_rate_pct']:.0f}%, on time and in full {sc['targets']['otif_pct']:.0f}%. Trend: {sc['trend']['direction']}."]  # fmt: skip
     if sc["worst_skus"]:
         lines.append("- Weakest items: " + "; ".join(f"{w['sku']} ({w['fill_pct']}% filled, {w['units_short']} units short)" for w in sc["worst_skus"]) + ".")
     if sc["recent_issues"]:

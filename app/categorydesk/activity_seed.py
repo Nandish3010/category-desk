@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from datetime import timedelta
 
-from . import clock, config, rules
+from . import clock, config, db, rules
 from .agents import AGENTS
 from .packs import get_pack
 
@@ -174,17 +174,17 @@ def populate(st) -> None:
         st.put("calls", {"id": cid, "agent": c["agent"], "counterparty_id": cp["id"], "task_id": None, "mode": mode,
                          "started": _ts(start), "ended": _ts(end), "transcript": transcript})  # fmt: skip
         st.insert_event({"ts": _ts(start), "call_id": cid, "agent": c["agent"], "type": "call",
-                         "title": f"Call started: {name} ↔ {cp['name']}", "payload": {"counterparty_id": cp["id"]}, "undo": None, "undone": 0})  # fmt: skip
+                         "title": f"Call started: {name} ↔ {cp['name']}", "payload": {"counterparty_id": cp["id"], "seeded": True}, "undo": None, "undone": 0})  # fmt: skip
         step = (c["mins"] * 60 - 20) // (len(c["tools"]) + 1)
         for j, tname in enumerate(c["tools"], 1):
             st.insert_event({"ts": _ts(start + timedelta(seconds=10 + step * j)), "call_id": cid, "agent": c["agent"], "type": "tool",
-                             "title": f"{tname} {cp['id']}", "payload": {"args": {"counterparty_id": cp["id"]}, "result": {"ok": True}},
+                             "title": f"{tname} {cp['id']}", "payload": {"args": {"counterparty_id": cp["id"]}, "result": {"ok": True}, "seeded": True},
                              "undo": None, "undone": 0})  # fmt: skip
         if c.get("approval"):
             approval_call = (cid, c["agent"])
         st.insert_event({"ts": _ts(end), "call_id": cid, "agent": c["agent"], "type": "call",
                          "title": f"Call ended: {name} ↔ {cp['name']}",
-                         "payload": {"summary": c["summary"], "memory": None, "latency_ms": c["lat"]}, "undo": None, "undone": 0})  # fmt: skip
+                         "payload": {"summary": c["summary"], "memory": None, "latency_ms": c["lat"], "seeded": True}, "undo": None, "undone": 0})  # fmt: skip
     if approval_call:
         _seed_pending_approval(st, ids, *approval_call, now)
 
@@ -217,6 +217,10 @@ def _seed_pending_approval(st, ids: dict, call_id: str, agent: str, now) -> None
     chk = ev["violations"][0]
     ap = create_approval(ctx, "agreement", agent, {"args": args, "vendor": vendor["name"], "vendor_id": vid, "violations": ev["violations"]},
                          chk, f"Agreement with {vendor['name']}: {margin:g}% / {credit}d / MOQ {moq}")  # fmt: skip
+    row = st.get("approvals", ap["id"])  # mark as sample history (payload is a JSON column, so no schema change)
+    if row is not None:
+        pl = row["payload"] if isinstance(row["payload"], dict) else db.jloads(row["payload"], {})
+        st.put("approvals", {**row, "payload": {**pl, "seeded": True}})
     st.insert_event({"ts": _ts(now), "call_id": call_id, "agent": agent, "type": "approval",
                      "title": f"record_agreement {vendor['name']} {margin:g}% / {credit}d → approval needed",
-                     "payload": {"args": args, "result": {"approval_id": ap["id"], "rule": chk["rule"]}}, "undo": None, "undone": 0})  # fmt: skip
+                     "payload": {"args": args, "result": {"approval_id": ap["id"], "rule": chk["rule"]}, "seeded": True}, "undo": None, "undone": 0})  # fmt: skip

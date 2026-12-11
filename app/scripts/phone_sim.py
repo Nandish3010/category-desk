@@ -324,7 +324,11 @@ class SimCall:
 
         turns: list[dict] = []
         self.sid = "MZ" + base64.b16encode(os.urandom(8)).decode().lower()
-        async with websockets.connect(f"ws://127.0.0.1:{self.port}/twilio/stream", max_size=None) as ws:
+        from categorydesk import telephony
+
+        url = f"ws://127.0.0.1:{self.port}/twilio/stream"
+        sig = telephony.twilio_signature(SIM_TWILIO_TOKEN, url, {})  # the server now always validates the carrier signature
+        async with websockets.connect(url, max_size=None, additional_headers={"X-Twilio-Signature": sig}) as ws:
             self.t_start = time.monotonic()
             await ws.send(json.dumps({"event": "connected", "protocol": "Call", "version": "1.0.0"}))
             await ws.send(json.dumps({"event": "start", "sequenceNumber": "1", "streamSid": self.sid,
@@ -404,6 +408,8 @@ class SimCall:
 
 # ---------------- server + orchestration ----------------
 
+SIM_TWILIO_TOKEN = "phone-sim-local-token"  # throw-away value for the local simulator server only
+
 
 def free_port() -> int:
     with socket.socket() as s:
@@ -419,9 +425,8 @@ class Server:
         self.base = f"http://127.0.0.1:{self.port}"
 
     def __enter__(self) -> Server:
-        env = {**os.environ, "MODE": "live", "TELEPHONY_DEBUG": "1", "STORE": "sqlite",
+        env = {**os.environ, "MODE": "live", "TELEPHONY_DEBUG": "1", "TELEPHONY_ENABLED": "1", "TWILIO_AUTH_TOKEN": SIM_TWILIO_TOKEN, "STORE": "sqlite",
                "DB_PATH": str(Path(self.tmp.name) / "sim.db"), "PYTHONUNBUFFERED": "1"}  # fmt: skip
-        env.pop("TWILIO_AUTH_TOKEN", None)
         self.log = open(Path(self.tmp.name) / "server.log", "w")  # noqa: SIM115
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "categorydesk.main:app", "--host", "127.0.0.1",
                                       "--port", str(self.port), "--log-level", "warning"],

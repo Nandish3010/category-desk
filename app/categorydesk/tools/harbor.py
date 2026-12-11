@@ -15,6 +15,23 @@ def _po(po_id: str, ops: Ops | None = None) -> dict | None:
     return (ops or get_store()).get("purchase_orders", po_id.strip().upper())
 
 
+def _lookup(ctx: CallContext, po_id: str) -> dict | None:
+    """The PO, but only when this call's counterparty may see it: a vendor, brand or driver only gets its own vendor's POs
+    (the warehouse lead and the manager see all). A PO of another vendor looks exactly like a PO that does not exist."""
+    po = _po(po_id)
+    cp = ctx.counterparty or {}
+    if po and cp.get("kind") in ("vendor", "brand", "driver") and cp.get("org_id") and po["vendor_id"] != cp["org_id"]:
+        return None
+    return po
+
+
+def _bad_qty(qty: Any, ordered: int) -> dict[str, Any] | None:
+    """Range check before any write: a whole number from 0 to the quantity ordered."""
+    if isinstance(qty, bool) or not isinstance(qty, int | float) or qty != int(qty) or not 0 <= qty <= int(ordered):
+        return {"ok": False, "error": f"Quantity must be a whole number between 0 and {ordered} (the quantity ordered); ask the caller to say it again."}
+    return None
+
+
 def _tomorrow() -> str:
     return (date.today() + timedelta(days=1)).isoformat()
 
@@ -30,7 +47,7 @@ def get_po(ctx: CallContext, po_id: str) -> dict[str, Any]:
     Args:
         po_id: Purchase order id, for example PO-2041.
     """
-    po = _po(po_id)
+    po = _lookup(ctx, po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
     st = get_store()
@@ -74,6 +91,9 @@ def update_dispatch(ctx: CallContext, po_id: str, qty_dispatched: int, vehicle_n
     po = _po(po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
+    bad = _bad_qty(qty_dispatched, po["qty_ordered"])
+    if bad:
+        return bad
     if qty_dispatched < po["qty_ordered"]:
         return {"ok": False, "error": f"{qty_dispatched} is fewer than the {po['qty_ordered']} ordered: this is a short shipment. "
                                       "Call flag_short_shipment with the actual quantity instead (do not use update_dispatch).",
@@ -95,10 +115,16 @@ def update_dispatch(ctx: CallContext, po_id: str, qty_dispatched: int, vehicle_n
             "_title": f"update_dispatch {po['id']} qty {qty_dispatched}"}  # fmt: skip
 
 
+class SlotTaken(Exception):
+    """Raised inside the reschedule transaction (rolls it back) when the slot was booked by someone else in the meantime."""
+
+
 def _apply_reschedule(t: Txn, args: dict) -> tuple[dict, str]:
     """Atomic: free the old slot, book the new one, update the PO (all reads first, then writes)."""
     po = _po(args["po_id"], t)
     new = t.get("dock_slots", args["slot_id"])
+    if not new or (new["po_id"] and new["po_id"] != po["id"]):  # re-checked inside the transaction: two callers cannot take the same slot
+        raise SlotTaken(f"Slot {args['slot_id']} is no longer free")
     snaps = [t.snapshot("purchase_orders", po["id"]), t.snapshot("dock_slots", new["id"])]
     if po["slot_id"]:
         snaps.append(t.snapshot("dock_slots", po["slot_id"]))
@@ -126,7 +152,10 @@ def reschedule_slot(ctx: CallContext, po_id: str, slot_id: str, confirmed: bool 
     chk = rules.check_slot_free(slot)
     if not chk["ok"]:
         return {"ok": False, "error": chk["message"], "rule": chk["rule"]}
-    undo, title = get_store().transaction(lambda t: _apply_reschedule(t, {"po_id": po["id"], "slot_id": slot_id}))
+    try:
+        undo, title = get_store().transaction(lambda t: _apply_reschedule(t, {"po_id": po["id"], "slot_id": slot_id}))
+    except SlotTaken as e:
+        return {"ok": False, "error": f"{e}: pick another free slot (call get_free_slots again).", "rule": "slot_free"}
     return {"ok": True, "po_id": po["id"], "new_slot": _slot_label(slot), "date": slot["date"],
             "_undo": undo, "_title": title}  # fmt: skip
 
@@ -152,6 +181,9 @@ def flag_short_shipment(ctx: CallContext, po_id: str, qty_actual: int, confirmed
     po = _po(po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
+    bad = _bad_qty(qty_actual, po["qty_ordered"])
+    if bad:
+        return bad
     chk = rules.check_short_shipment(po["qty_ordered"], qty_actual)
     args = {"po_id": po["id"], "qty_actual": qty_actual}
     if not chk["ok"]:
@@ -211,6 +243,9 @@ def record_grn(ctx: CallContext, po_id: str, qty_received: int, confirmed: bool 
     po = _po(po_id)
     if not po:
         return {"ok": False, "error": f"No purchase order {po_id}"}
+    bad = _bad_qty(qty_received, po["qty_ordered"])
+    if bad:
+        return bad
     chk = rules.check_short_shipment(po["qty_ordered"], qty_received)
     args = {"po_id": po["id"], "qty_received": qty_received}
     if not chk["ok"]:

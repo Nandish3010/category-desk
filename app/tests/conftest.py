@@ -4,11 +4,13 @@ os.environ["MODE"] = "mock"
 os.environ["GEMINI_API_KEY"] = ""
 os.environ.pop("DEMO_PASSCODE", None)
 os.environ.pop("STORE", None)
+os.environ.pop("K_SERVICE", None)
+os.environ["READ_CACHE_TTL"] = "0"  # console read cache off by default; test_hardening turns it on
 os.environ["DEMO_HISTORY"] = "0"  # seed without the demo call history (activity_seed); test_overview turns it on
 
 import pytest  # noqa: E402
 
-from categorydesk import clock, db, seed  # noqa: E402
+from categorydesk import clock, db, gate, readcache, seed  # noqa: E402
 from categorydesk.store import set_store  # noqa: E402
 from categorydesk.store.firestore import FirestoreStore  # noqa: E402
 from categorydesk.store.sqlite import SQLiteStore  # noqa: E402
@@ -26,6 +28,8 @@ def fresh_db(request, tmp_path):
         set_store(SQLiteStore(db.get_path))
     seed.reset()
     clock.reset()
+    gate.reset_limits()
+    readcache.clear()
     yield request.param
     clock.reset()
     set_store(None)

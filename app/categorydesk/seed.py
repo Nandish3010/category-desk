@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import date, timedelta
 
 from . import db
@@ -28,10 +29,20 @@ def _rows(cols: list[str], tuples: list[tuple]) -> list[dict]:
     return [dict(zip(cols, t, strict=True)) for t in tuples]
 
 
+RESET_LOCK = threading.RLock()  # held while a reset clears and re-seeds; readers that find the supply data missing wait on it
+
+
 def reset() -> None:
+    """Drop everything and re-seed. Does not return until every dataset (supply included) is readable again."""
     st = get_store()
-    st.clear()
-    _populate(st)
+    with RESET_LOCK:
+        st.clear()
+        _populate(st)
+        pk = get_pack()
+        if pk.supply and not st.find("supply_skus", limit=1):  # a write that did not land: seed the supply data again before returning
+            from . import supply_seed
+
+            supply_seed.populate(st)
 
 
 def ensure_seeded() -> None:

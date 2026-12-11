@@ -4,35 +4,37 @@ Narration is yours, in English. The calls are spoken live by you as the caller: 
 
 Live app: https://category-desk-32541678980.asia-south1.run.app (passcode-gated for calls). Phone line and email outbox are simulated; data is synthetic.
 
-Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon = Kore (female), Compass = [[COMPASS_VOICE]] (female). Models: Gemini Live `gemini-3.8-live` on Vertex AI in asia-south1 (Mumbai); `gemini-3.8-flash` for memory notes, briefs and copy.
+Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon = Kore (female), Compass = Sulafat (female, Indian English). Models: Gemini Live `gemini-3.8-live` on Vertex AI in asia-south1 (Mumbai); `gemini-3.8-flash` for memory notes, briefs and copy.
 
 ## What the judges look for, and where it appears
 
 | Criterion | Moment | Timestamp |
 |---|---|---|
-| Two-way real-time voice | Every call | 0:25 onwards |
+| Two-way real-time voice | Every call | 0:35 onwards |
 | Language following (Hinglish, English, switch mid-call) | Anchor call, vendor switches to Kannada for one line | ~1:30 |
 | Honesty about being AI | Vendor asks "aap bot ho kya?" | ~1:40 |
-| Barge-in (you interrupt, the agent stops) | Harbor greeting | ~2:05 |
+| Barge-in (you interrupt, the agent stops) | Harbor greeting | ~2:00 |
 | Backend action (tool calls) | Timeline fills during every call | throughout |
-| Multi-step | Harbor: reschedule, short shipment, warehouse notice | ~2:15 |
-| Exception and human-in-the-loop | Approval cites the rule (40% discount; 80 of 100 cartons) | ~0:55 and ~2:20 |
+| Multi-step | Harbor: reschedule, short shipment, warehouse notice (and PO quantity check) | ~2:10 |
+| Exception and human-in-the-loop | Approval cites the rule (40% discount; 80 of 100 cartons) | ~1:00 and ~2:20 |
 | Guardrails: read-back plus yes, undo | Anchor deal; Harbor undo | ~1:45 and ~2:30 |
+| Replenishment and price watch (new) | Command center, Compass stock-out and price-gap question | 0:15 to 0:40 |
 | Visible latency | Latency chip on the call panel, per turn | throughout |
-| Both feedback points | Deck telephony slide and architecture slide | 2:35 to 3:00 |
+| Both feedback points | Deck telephony slide and architecture slide | 2:30 to 3:00 |
 
 ## Shot list
 
-### 0:00 to 0:15 | Hook: Meera, buried in paperwork (full-screen image, then the team)
-- Screen: the illustration `/Users/NS/build-with-gemini/app/web/avatars/extra/meera-buried.png` (Meera, an overloaded category manager, drowning in vendor calls, GRN sheets and approvals). At about 0:08 cut to the team sheet `/Users/NS/build-with-gemini/app/web/avatars/team.png` showing the four 3D avatars, then to the Console tab with the four agent pills (category badge: pet care).
-- Say: "This is Meera. She is a category manager, and her day is phone calls: vendors, drivers, warehouses, brands. Meet her new team: Compass, Beacon, Anchor and Harbor, four voice agents on Gemini Live. I am Nandish, and this is Category Desk. It works for any category; pet care is the demo pack."
+### 0:00 to 0:12 | Hook: Meera, buried in paperwork (full-screen image, then the team)
+- Screen: `/Users/NS/build-with-gemini/app/web/avatars/extra/meera-buried.png` (Meera, an overloaded category manager), at about 0:06 cut to the team sheet `/Users/NS/build-with-gemini/app/web/avatars/team.png` (four 3D avatars).
+- Say: "This is Meera, a category manager whose day is phone calls and paperwork. Meet her team: Compass, Beacon, Anchor and Harbor, four voice agents on Gemini Live. I am Nandish, and this is Category Desk, for any category; pet care is the demo pack."
 
-### 0:15 to 0:25 | Growth plan (click Growth tab)
-- Click: Growth tab. Hover over the top tiles and the budget split.
-- Say: "Treats is down twelve percent and there is five lakh of budget. Python builds the plan: it puts one point seven three lakh to work, because the rest would not pay back. Models talk; Python decides every number."
-- Numbers on screen come from the app; read them off the tiles, do not improvise others.
+### 0:12 to 0:35 | Command center, stock-out and price gap (Command center tab, then Console)
+- Click: Command center. Point at "decide now", the agent scorecards and the watch list.
+- Say: "This is Meera's home screen: what needs her decision now, how each agent is doing, and a watch list. Python forecasts demand per SKU, works out days of cover and the stock-out date, and drafts the purchase order rounded to case pack and minimum order. It also tracks price gaps against three competitors."
+- Then, Compass call (type or speak one line): "What is at risk of stock-out this week?" Compass names the SKUs from Python's forecast and the price gaps; a price change always goes to the manager, and a match below the margin floor becomes a vendor-funding task for Anchor.
+- Optional growth tile (5 s): Growth tab, "Treats is down twelve percent, five lakh budget, Python puts one point seven three lakh to work". Cut this first if over time.
 
-### 0:25 to 1:05 | Call 1 (English): Compass pitches PawPure
+### 0:35 to 1:10 | Call 1 (English): Compass pitches PawPure
 - Click: Console tab, Compass pill, counterparty "PawPure marketing manager (Aditi Nair)", then Call. Keep the latency chip and the timeline in view.
 - Say while it connects: "Compass sells an ad package to the brand's marketing manager, built from that brand's own incremental ROAS. She speaks clear professional English."
 - You speak as Aditi (one line per turn, wait for the agent to finish):
@@ -46,7 +48,7 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - Say at the hold: "A spoken yes only holds the slots for 48 hours. A deal summary with a confirm link goes out, and it is booked when the brand confirms."
 - Show: timeline rows (build_asset_package, quote_package, book_assets), the approval card, the latency chip.
 
-### 1:05 to 1:50 | Call 2 (Hinglish, then a language switch): Anchor negotiates with Whiskerly
+### 1:10 to 1:50 | Call 2 (Hinglish, then a language switch): Anchor negotiates with Whiskerly
 - Click: Anchor pill (male, Puck), counterparty "Whiskerly Foods (Sunil Gupta)", Call.
 - Say while it connects: "Anchor opens in Hinglish, from what it remembers about this relationship, and trades value instead of just pushing on price. It follows whatever language the caller speaks."
 - You speak as Sunil:
@@ -60,7 +62,7 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - Say at the deal: "Win-win: a homepage slot and faster payment for twenty-eight percent margin. Python checks it against the playbook, Anchor reads it back, and only the spoken yes writes it. It also will not write anything it did not clearly understand."
 - Show: timeline rows (evaluate_offer, record_agreement, log_promise), the memory card at the end.
 
-### 1:50 to 2:35 | Call 3 (Hinglish): Harbor with the driver (barge-in, approval, undo)
+### 1:50 to 2:30 | Call 3 (Hinglish): Harbor with the driver (barge-in, approval, undo)
 - Click: Harbor pill (male, Charon), counterparty "Ramesh (driver)", Call.
 - Barge-in: about one second into Harbor's greeting, start talking over it. Harbor must stop mid-sentence.
 - Say right after you interrupt: "Watch this: I interrupt the agent and it stops."
@@ -69,12 +71,13 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
   2. "Haan, 11:30 kar do."
   3. "Aur gaadi mein sirf 80 carton hain."
   4. "Haan sahi hai."
+- Optional PO beat (if Harbor raises the PO quantity, 34 cartons): reply "Nahi, 20 carton hi bhej paunga". Harbor logs it and, because the vendor quantity is lower, raises an approval.
 - Say at the shortage: "Eighty of a hundred is outside the ten percent tolerance. It does not just write it: it becomes an approval for the manager, citing the playbook rule."
 - Click: Approve on the approval card. Then click Undo on one write to show it is reversible.
 - Show: timeline (reschedule_slot, flag_short_shipment, notify_warehouse), approval card with rule name, latency chip.
 
-### 2:35 to 3:00 | Proof and close (deck PDF, then the architecture slide)
-- Show the deck telephony slide (noise table) for about 8 seconds. Say: "The judges asked for telephony under noise. We ran twelve calls through the real Twilio Media Streams path at four noise levels, median latency two to two point seven seconds, tuned to one point five to one point nine. That was measured earlier; the Vertex AI Mumbai median is [[VERTEX_P50]]. It is a simulated phone line, not a carrier call, and we say so."
+### 2:30 to 3:00 | Proof and close (deck PDF, then the architecture slide)
+- Show the deck telephony slide (noise table) for about 8 seconds. Say: "The judges asked for telephony under noise. On Vertex AI in Mumbai, through the real Twilio Media Streams path, median reply latency is one point five seconds on a clean line and one second at ten dB noise, down from two point three and two seconds on our earlier setup, and the task succeeded three of three at both levels. Three calls per level, a simulated phone line, not a carrier call."
 - Show the architecture slide for about 8 seconds. Say: "Gemini Live runs on Vertex AI in Mumbai; Cloud Run uses its service account, no API key in the cloud path; Secret Manager holds the demo passcode; Firestore holds shared state."
 - Close on the thank-you slide. Say: "Python decides every number. Category Desk: an AI category team, any category, on Gemini Live and Google Cloud. Try it at the link, code on GitHub."
 - Slide numbers: check them in the final deck PDF before recording (telephony table and architecture are the two proof slides).
@@ -86,7 +89,7 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - [ ] Use headphones to avoid echo (the agent hearing itself looks like false barge-ins), or a quiet room with speakers low.
 - [ ] Quiet room, notifications off (Do Not Disturb), close other tabs, browser at 100% zoom, window about 1440 x 900.
 - [ ] Screen recorder (QuickTime or Cmd+Shift+5) set to record the screen plus the microphone, the agent audio audible on the recording. Make a 5-second test clip and play it back to confirm both voices are heard.
-- [ ] Keep the deck PDF, the Meera image and the team sheet open in other windows for the 0:00 and 2:35 slides; keep the script on a second screen or printed.
+- [ ] Keep the deck PDF, the Meera image and the team sheet open in other windows for the 0:00 and 2:30 slides; keep the script on a second screen or printed.
 - [ ] Check the Latency chip and timeline are visible in the frame during calls (do not scroll them away).
 - [ ] Know the fallback: if a call goes off-script, say so in one line, end it with Hang up and redo only that call; stitch takes in QuickTime (Edit, then split and trim).
 
@@ -95,4 +98,4 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - Easiest workflow: record each segment separately as its own short take (growth tab, three calls, proof slides), then join them.
 - Honesty lines to keep in the narration: the data is synthetic, the email outbox is simulated, and the phone-line results are a simulation of the Twilio path, not a carrier call. Also say once, in your own words, that the agents are AI and say so when asked.
 - Bonus if time allows (cut first): a short Compass voice call with Priya, "Treats is down 12%, I have 5 lakh this month, what should we do?", then hand the PawPure promo funding to Anchor.
-- Before recording, fill the two placeholders: [[VERTEX_P50]] (Vertex median latency, once re-measured) and [[COMPASS_VOICE]] (Compass voice name). If the Vertex number is not ready, drop that sentence rather than guess.
+- Latency numbers in the closing narration are from the Vertex AI asia-south1 section of app/reports/telephony_latency.md (3 calls per level; barge-in at 10 dB cleared 4 of 5 runs, about 0.4 to 0.5 s). Read only those.

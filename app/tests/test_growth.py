@@ -324,10 +324,14 @@ def test_deal_summary_email_after_the_call_then_confirm_link_books():
         assert ads["outbox"][0]["package_id"] == pid and ads["outbox"][0]["minutes_after_call_end"] <= 5
         assert ads["held_value_inr"] == net and ads["booked_via_compass_inr"] == 0
         assert next(r for r in ads["pipeline"] if r["brand"] == "PawPure")["package_status"] == "verbal_yes"
-        page = c.get(f"/api/adsales/confirm/{m['token']}")  # the brand opens the link
+        page = c.get(f"/api/adsales/confirm/{m['token']}")  # the brand opens the link: a page with a button, nothing changes yet
+        assert page.status_code == 200 and "Confirm booking" in page.text and "method=post" in page.text
+        assert S().get("g_packages", pid)["status"] == "verbal_yes" and c.get("/api/growth/adsales").json()["booked_via_compass_inr"] == 0
+        page = c.post(f"/api/adsales/confirm/{m['token']}")  # the button
         assert page.status_code == 200 and "Booking confirmed" in page.text
-        assert c.get(f"/api/adsales/confirm/{m['token']}").status_code == 200  # idempotent
-        assert c.get("/api/adsales/confirm/nope").status_code == 404
+        assert c.post(f"/api/adsales/confirm/{m['token']}").status_code == 200  # idempotent
+        assert "Booking confirmed" in c.get(f"/api/adsales/confirm/{m['token']}").text
+        assert c.get("/api/adsales/confirm/nope").status_code == 404 and c.post("/api/adsales/confirm/nope").status_code == 404
         ads = c.get("/api/growth/adsales").json()
         assert ads["booked_via_compass_inr"] == net and ads["held_value_inr"] == 0 and ads["outbox"][0]["status"] == "confirmed"
     assert S().get("g_packages", pid)["status"] == "booked"
@@ -350,7 +354,7 @@ def test_unconfirmed_hold_is_released_after_48_hours_with_a_follow_up_task():
     assert t["counterparty_id"] == "PAWPURE-MKT" and pid in t["goal"] and t["status"] == "open"
     assert S().one("events", {"type": "hold"}) and S().find("g_outbox")[0]["status"] == "expired"
     with TestClient(app) as c:  # a late click does not book released slots
-        assert c.get(f"/api/adsales/confirm/{token}").status_code == 410
+        assert c.get(f"/api/adsales/confirm/{token}").status_code == 410 and c.post(f"/api/adsales/confirm/{token}").status_code == 410
     assert service.expire_holds() == [] and len(S().find("tasks", {"created_by": "system"})) == 1
 
 
@@ -554,4 +558,6 @@ def test_mock_pitch_flow_objection_discount_booking():
     assert len(mail) == 1 and mail[0]["status"] == "sent"
     with TestClient(app) as c2:
         assert c2.get(f"/api/adsales/confirm/{mail[0]['token']}").status_code == 200
+        assert not S().find("g_packages", {"status": "booked"})  # a GET (mail scanner) never books
+        assert c2.post(f"/api/adsales/confirm/{mail[0]['token']}").status_code == 200
     assert S().find("g_packages", {"status": "booked"})

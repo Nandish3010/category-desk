@@ -56,10 +56,19 @@ def _norm_num(v: Any) -> str | None:
     return str(int(f)) if f == int(f) else f"{f:g}"
 
 
+# Hinglish number words that are also English words: counted only with a digit or another Hindi token in the utterance
+AMBIGUOUS_WORDS = {"do", "teen", "das", "char", "nau"}
+_HINDI_CONTEXT = {"ek", "paanch", "panch", "chhe", "saat", "aath", "bees", "tees", "chalis", "pachas", "sattar", "assi", "nabbe", "sau", "dhai", "sadhe", "aur",
+                  "haan", "han", "ji", "nahi", "nahin", "hai", "hain", "ho", "kar", "karo", "kardo", "bhej", "bhejo", "dena", "do", "theek", "thik", "accha", "acha",
+                  "carton", "peti", "gaadi", "kal", "aaj", "abhi", "kitna", "kitne", "mat", "bas", "bilkul", "sahi"} - AMBIGUOUS_WORDS
+
+
 def numbers_in(text: str) -> set[str]:
     out = {_norm_num(m.replace(",", "")) for m in re.findall(r"\d[\d,]*(?:\.\d+)?", text or "")}
-    for w in re.findall(r"[a-zA-Z]+", (text or "").lower()):
-        if w in _WORDS:
+    words = re.findall(r"[a-zA-Z]+", (text or "").lower())
+    hindi_ctx = bool(out - {None}) or bool(set(words) & _HINDI_CONTEXT) or bool(re.search(r"[\u0900-\u097F]", text or ""))
+    for w in words:
+        if w in _WORDS and (w not in AMBIGUOUS_WORDS or hindi_ctx):
             out.add(str(_WORDS[w]))
     # "half"-style hundreds in Hindi ("dhai sau" = 250, "sadhe teen sau" = 350, "do sau" = 200): add products of unit * sau/hundred
     toks = re.findall(r"[a-zA-Z]+", (text or "").lower())
@@ -79,10 +88,19 @@ def _tokens(low: str) -> set[str]:
     return set(re.findall(r"[\w\u0900-\u0DFF]+", low))
 
 
+NEGATORS = {"not", "dont", "nahi", "nahin", "mat", "never", "cannot", "cant"}
+
+
+def _yes_word_tokens(low: str) -> list[str]:
+    """Yes words in order, minus any with a negator ("not", "don't", "n't", "nahi", "mat") within the 2 words before them."""
+    seq = re.findall(r"[\w\u0900-\u0DFF]+", re.sub(r"n['\u2019]t\b", " not", low))
+    return [w for i, w in enumerate(seq) if w in YES_WORDS and not (set(seq[max(0, i - 2) : i]) & NEGATORS)]
+
+
 def has_yes(text: str) -> bool:
     low = (text or "").lower()
     toks = _tokens(low)
-    yes = bool(toks & YES_WORDS) or any(w in low for w in NATIVE_YES)
+    yes = bool(_yes_word_tokens(low)) or any(w in low for w in NATIVE_YES)
     return yes and not (toks & NO_WORDS and not toks & {"haan", "yes", "ji"})
 
 
@@ -135,10 +153,34 @@ def _stem(w: str) -> str:
     return w[:5]
 
 
+def _stems(text: str) -> set[str]:
+    return {_stem(w) for w in re.findall(r"[a-zA-Z]{4,}", (text or "").lower()) if w not in _STOP}
+
+
+def _duplicate_open_promise(ctx, kwargs: dict[str, Any], text: str) -> dict[str, Any] | None:
+    """An open promise for this counterparty (any direction) that says what `text` says."""
+    from .store import get_store
+
+    mine = _stems(text)
+    if not mine:
+        return None
+    ids = {str((ctx.counterparty or {}).get("id") or ""), str(kwargs.get("counterparty") or "")} - {""}
+    for cid in ids:
+        for p in get_store().find("promises", {"counterparty_id": cid, "status": "open"}):
+            theirs = _stems(p.get("text") or "")
+            if theirs and len(mine & theirs) / min(len(mine), len(theirs)) >= 0.75:
+                return p
+    return None
+
+
 def check_promise(ctx, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     """A promise or concession is logged only if it was actually said on this call (by either side) and, for our side, is within an agent's authority."""
     text = str(kwargs.get("text") or kwargs.get("what") or "")
     turns = _turns(ctx)
+    dup = _duplicate_open_promise(ctx, kwargs, text)
+    if dup:
+        return _refuse(f"that promise is already on file as an open promise ({dup['id']}: \"{dup['text']}\"): do not log it again; only log a NEW promise "
+                       "that was made on this call, and use mark_promise if it was kept or broken")
     # a promise THEY make must come from the caller's own words; ours may come from what we said and they accepted
     roles = ("caller",) if str(kwargs.get("direction")) == "theirs" else ("caller", "agent")
     said = " ".join(t["text"] for t in turns if t["role"] in roles).lower()
@@ -154,6 +196,18 @@ def check_promise(ctx, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+# Writes that change a record or open an approval from a quantity/term: the caller saying a number is NOT enough. The agent's previous turn
+# must have read it back and the caller's latest turn must be the yes (a filing made on the caller's first statement is refused).
+READBACK_TOOLS = {"flag_short_shipment", "record_grn", "update_dispatch"}
+
+
+def _agent_turn_before_last_caller(turns: list[dict[str, str]]) -> str:
+    for i in range(len(turns) - 1, -1, -1):
+        if turns[i]["role"] == "caller":
+            return next((t["text"] for t in reversed(turns[:i]) if t["role"] == "agent"), "")
+    return ""
+
+
 def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     """None when the write is backed by the caller's words; else a refusal dict for the model.
 
@@ -166,6 +220,15 @@ def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None
     last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
     if not has_yes(last_caller):
         return _refuse("the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes")
+    if name in READBACK_TOOLS:
+        prev_agent = _agent_turn_before_last_caller(turns)
+        for arg in NUMERIC_ARGS:
+            if arg not in kwargs or kwargs[arg] in (None, "", -1):
+                continue
+            n = _norm_num(kwargs[arg])
+            if n is not None and n not in numbers_in(prev_agent):
+                return _refuse(f"you filed {arg} {n} without reading it back first: say the number back to the caller in one casual sentence, "
+                               "and file it only after their next turn is a clear yes")
     for arg in NUMERIC_ARGS:
         if arg not in kwargs or kwargs[arg] in (None, "", -1):
             continue
@@ -188,8 +251,31 @@ def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None
 
 def _refuse(why: str) -> dict[str, Any]:
     return {"ok": False, "not_understood": True,
-            "error": f"Not recorded: {why}. Do not act on something you did not understand. Ask the caller, in the language they are speaking, "
+            "error": f"Not recorded: {why}. Nothing was recorded. Do not say it was noted or done. Do not act on something you did not understand. Ask the caller, in the language they are speaking, "
                      "to say it again (one short question), or read it back and wait for a clear yes. Do not tell the caller it is done."}
+
+
+_RECOMMEND_WORDS = re.compile(r"recommend|approv|सिफ़ारिश|सिफारिश|अनुशंसा", re.I)
+
+
+def _beacon_unfiled_recommendation(ctx) -> bool:
+    """Beacon: the documents are complete (or the agent spoke a recommendation) but no status or recommendation was filed on this call."""
+    if any(c.get("name") == "set_onboarding_status" and ((c.get("result") or {}).get("ok") or (c.get("result") or {}).get("approval_required")) for c in ctx.tool_calls):
+        return False
+    from .tools import beacon
+
+    app = beacon._app(str(ctx.counterparty.get("id") or ""))
+    states = {}
+    if app:
+        from . import rules
+
+        states = {d: rules.doc_state(app["docs"].get(d, "missing")) for d in rules.mandatory_docs(app["category"])}
+    if any(v != "received" for v in states.values()):
+        return False  # documents still missing or only promised: the call ends with the missing-documents promise, nothing to recommend yet
+    if states:
+        return True
+    said = " ".join(t["text"] for t in _turns(ctx) if t["role"] == "agent")
+    return bool(_RECOMMEND_WORDS.search(said) and _MANAGER_WORDS.search(said))
 
 
 def check_end_call(ctx) -> dict[str, Any] | None:
@@ -204,6 +290,11 @@ def check_end_call(ctx) -> dict[str, Any] | None:
             return {"ok": False, "not_understood": True,
                     "error": "No agreement was reached. Before you end the call say plainly, in the caller's language, 'Let me check with my manager and call you "
                              "back today' (nothing else about terms), then call end_call."}
+    if ctx.agent == "beacon" and _beacon_unfiled_recommendation(ctx):
+        return {"ok": False, "not_understood": True,
+                "error": "Do not end the call yet: the documents are complete (or you told the caller you would recommend approval) but nothing is filed. "
+                         "Call set_onboarding_status(application, status='approved', confirmed=true) now so the recommendation reaches the category manager, "
+                         "then say goodbye and call end_call. Do not tell the caller it is done until the tool succeeds."}
     if has_closing(last_caller):
         return None
     return {"ok": False, "not_understood": True,

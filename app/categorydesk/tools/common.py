@@ -90,6 +90,9 @@ def declarations(names: list[str]) -> list[dict[str, Any]]:
     return out
 
 
+NOT_RECORDED = "Nothing was recorded. Do not say it was noted or done; ask again."
+
+
 def refuse() -> dict[str, Any]:
     return {"ok": False, "error": REFUSE}
 
@@ -164,6 +167,32 @@ def approval_result(row: dict, check: dict) -> dict[str, Any]:
     }
 
 
+# Fields a manager may change when approving, per approval kind (value type: "num" or "str"). Anything else is refused.
+OVERRIDE_KEYS: dict[str, dict[str, str]] = {
+    "agreement": {"margin_pct": "num", "credit_days": "num", "moq_units": "num", "promo_funding_pct": "num"},
+    "short_shipment": {"qty_actual": "num"},
+    "grn_short": {"qty_received": "num"},
+    "po_vendor_qty": {"qty_cartons": "num"},
+    "po_submit": {},
+    "onboarding_status": {"status": "str"},
+    "price_change": {"new_price_inr": "num"},
+    "asset_discount": {"discount_pct": "num"},
+}
+
+
+def check_overrides(kind: str, overrides: dict) -> str | None:
+    """None when every override is an allowed key of this approval kind with a sensible value, else the error text."""
+    allowed = OVERRIDE_KEYS.get(kind, {})
+    for k, v in overrides.items():
+        if k not in allowed:
+            return f"Cannot override '{k}' on a {kind} approval" + (f" (allowed: {', '.join(allowed)})" if allowed else " (nothing can be overridden)")
+        if allowed[k] == "num" and (isinstance(v, bool) or not isinstance(v, int | float) or v < 0):
+            return f"Override '{k}' must be a non-negative number"
+        if allowed[k] == "str" and not isinstance(v, str):
+            return f"Override '{k}' must be text"
+    return None
+
+
 def decide_approval_row(approval_id: str, decision: str, note: str = "", overrides: dict | None = None,
                         ctx: CallContext | None = None) -> dict[str, Any]:  # fmt: skip
     if decision not in ("approve", "reject"):
@@ -183,6 +212,9 @@ def decide_approval_row(approval_id: str, decision: str, note: str = "", overrid
             t.update("approvals", approval_id, {"status": "rejected", "note": note})
             return {"ok": True, "ap": ap, "payload": payload, "undo": None, "title": None}
         if overrides:
+            bad = check_overrides(ap["kind"], overrides)
+            if bad:
+                return {"ok": False, "error": bad}
             payload["args"] = {**payload.get("args", {}), **overrides}
         applier = APPLIERS.get(ap["kind"])
         if not applier:
@@ -191,7 +223,10 @@ def decide_approval_row(approval_id: str, decision: str, note: str = "", overrid
         t.update("approvals", approval_id, {"status": "approved", "note": note, "payload": payload})
         return {"ok": True, "ap": ap, "payload": payload, "undo": undo, "title": title}
 
-    res = st.transaction(run)
+    try:
+        res = st.transaction(run)  # an exception rolls the whole transaction back
+    except (KeyError, ValueError, TypeError) as e:
+        return {"ok": False, "error": f"Could not apply this approval with those values ({type(e).__name__})"}
     if not res["ok"]:
         return res
     ap, payload, undo, title = res["ap"], res["payload"], res["undo"], res["title"]
@@ -219,8 +254,12 @@ def undo_event(event_id: int) -> dict[str, Any]:
             return {"ok": False, "error": "This event cannot be undone"}
         if ev["undone"]:
             return {"ok": False, "error": "Already undone"}
+        pl = db.jloads(ev["payload"], {}) or {}
+        ap = t.get("approvals", pl["approval_id"]) if pl.get("approval_id") and pl.get("decision") == "approve" else None  # read before writing
         t.apply_undo(undo)
         t.update("events", event_id, {"undone": 1})
+        if ap and ap["status"] == "approved":  # the approved action was reversed: the approval no longer stands
+            t.update("approvals", ap["id"], {"status": "undone"})
         return {"ok": True, "ev": ev}
 
     res = st.transaction(run)
@@ -276,6 +315,12 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
         result = {"ok": False, "error": f"Bad arguments: {e}"}
     except Exception as e:  # tool bug must not kill the call
         result = {"ok": False, "error": f"Tool failed: {e}"}
+    if spec.write and result.get("ok") is False and not result.get("approval_required"):
+        result.pop("ok_hint", None)
+        result["nothing_recorded"] = True
+        err = str(result.get("error") or "")
+        if "Nothing was recorded" not in err:  # the model must not announce an action the tool refused
+            result["error"] = (err + " " if err else "") + NOT_RECORDED
     undo = result.pop("_undo", None)
     title = result.pop("_title", None) or _default_title(name, kwargs)
     etype = result.pop("_event_type", None) or ("write" if undo else "tool")

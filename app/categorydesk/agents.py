@@ -231,6 +231,8 @@ def connect_message(agent_id: str, counterparty: dict, task: dict | None) -> str
     if agent_id != "compass":
         lang = preferred_language(counterparty)
         goal = task["goal"] if task else vp.OPENING_GOALS[agent_id]
+        if task:
+            goal = vp.TASK_OPENING.format(task=task["goal"])
         return (
             f"[call connected] The call just connected. You are speaking with {counterparty.get('name')} "
             f"({counterparty.get('kind')}, id {counterparty.get('id')}, org id {counterparty.get('org_id')}). "

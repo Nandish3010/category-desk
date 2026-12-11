@@ -1,4 +1,4 @@
-UV ?= /Users/NS/.local/bin/uv
+UV ?= $(shell command -v uv 2>/dev/null || echo $(HOME)/.local/bin/uv)
 
 .PHONY: setup dev test lint
 setup:

@@ -227,6 +227,9 @@ def test_quantity_is_rounded_up_to_the_case_pack():
 
 def test_harbor_logs_only_what_the_vendor_says_and_flags_a_different_quantity():
     po_id = call("compass", "draft_po", target="PAW-T2", confirmed=True)["po_id"]  # 34 cartons
+    assert call("harbor", "confirm_po_with_vendor", cp="PAWPURE", po_id=po_id, qty_cartons=34,
+                dispatch_date=(date.today() + timedelta(days=3)).isoformat(), confirmed=True)["ok"] is False  # still a draft
+    assert call("compass", "submit_po", po_id=po_id, confirmed=True)["ok"]
     d1 = (date.today() + timedelta(days=3)).isoformat()
     r = call("harbor", "confirm_po_with_vendor", cp="PAWPURE", po_id=po_id, qty_cartons=34, dispatch_date=d1, confirmed=True)
     assert r["ok"] and r["matches_order"] and r["dispatch_after_stockout"] == []
@@ -244,6 +247,9 @@ def test_harbor_logs_only_what_the_vendor_says_and_flags_a_different_quantity():
     assert S().get("purchase_orders", po_id)["qty_ordered"] == 20 and S().get("supply_pos", po_id)["total_units"] == 240
     # a small difference inside the tolerance needs no approval
     big = call("compass", "draft_po", target="V-MUN", confirmed=True)["po_id"]
+    sub = call("compass", "submit_po", po_id=big, confirmed=True)
+    if sub.get("approval_required"):  # a big PO needs the manager's OK before it reaches the vendor
+        assert common.decide_approval_row(sub["approval_id"], "approve")["ok"]
     qty = S().get("purchase_orders", big)["qty_ordered"]
     r = call("harbor", "confirm_po_with_vendor", cp="BR-02", po_id=big, qty_cartons=qty - 2, dispatch_date=d1, confirmed=True)
     assert r["ok"] and not r["matches_order"] and "approval_required" not in r
@@ -259,6 +265,7 @@ def test_vendor_confirmation_rejects_bad_dates_and_unknown_pos():
 
 def test_live_grounding_refuses_a_quantity_the_vendor_never_said():
     po_id = call("compass", "draft_po", target="PAW-T2", confirmed=True)["po_id"]
+    assert call("compass", "submit_po", po_id=po_id, confirmed=True)["ok"]
     d = (date.today() + timedelta(days=3)).isoformat()
 
     def attempt(turns):

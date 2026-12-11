@@ -17,7 +17,13 @@ Endpoints
   GET  /twilio/debug/calls                              last calls' server-side telemetry; only when
                                                         TELEPHONY_DEBUG=1 (used by scripts/phone_sim.py)
 
-Env: TWILIO_AUTH_TOKEN (enables X-Twilio-Signature validation), PUBLIC_BASE_URL (e.g.
+Security (the phone leg has no browser passcode, so the carrier itself must be authenticated):
+  TELEPHONY_ENABLED=1 is required (default off: /twilio/voice returns 404 and the stream sockets are refused with 1008).
+  Twilio: TWILIO_AUTH_TOKEN is required and X-Twilio-Signature is always validated (fail closed when the token is unset).
+  Exotel: EXOTEL_STREAM_KEY is required and must match the `key` query parameter of the stream URL (hmac.compare_digest;
+  fail closed when unset). The demo passcode is never injected: the bridge marks its socket `trusted` once authenticated.
+
+Env: TELEPHONY_ENABLED, TWILIO_AUTH_TOKEN, EXOTEL_STREAM_KEY, PUBLIC_BASE_URL (e.g.
 https://category-desk-xyz.a.run.app, used to build the wss URL and to validate signatures behind a proxy).
 """
 
@@ -67,6 +73,15 @@ def _auth_token() -> str:
     return os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
 
 
+def enabled() -> bool:
+    return os.environ.get("TELEPHONY_ENABLED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _exotel_key_ok(given: str | None) -> bool:
+    want = os.environ.get("EXOTEL_STREAM_KEY", "").strip()
+    return bool(want) and hmac.compare_digest(want.encode(), (given or "").encode())
+
+
 def _public_base(headers, fallback_scheme: str, fallback_host: str) -> str:
     env = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
     if env:
@@ -94,16 +109,19 @@ def build_twiml(wss_url: str, parameters: dict[str, str]) -> str:
 async def twilio_voice(request: Request):
     from . import agents
 
+    if not enabled():
+        raise HTTPException(status_code=404)
     raw = (await request.body()).decode()
     form = dict(parse_qsl(raw, keep_blank_values=True))
     token = _auth_token()
-    if token:
-        sig = request.headers.get("x-twilio-signature")
-        qs = request.url.query
-        path_qs = request.url.path + (f"?{qs}" if qs else "")
-        base = _public_base(request.headers, request.url.scheme, request.url.netloc)
-        if not any(validate_signature(token, u, form, sig) for u in _url_variants(base, path_qs)):
-            raise HTTPException(status_code=403, detail="invalid Twilio signature")
+    if not token:
+        raise HTTPException(status_code=403, detail="Twilio auth token is not configured")  # fail closed
+    sig = request.headers.get("x-twilio-signature")
+    qs = request.url.query
+    path_qs = request.url.path + (f"?{qs}" if qs else "")
+    base = _public_base(request.headers, request.url.scheme, request.url.netloc)
+    if not any(validate_signature(token, u, form, sig) for u in _url_variants(base, path_qs)):
+        raise HTTPException(status_code=403, detail="invalid Twilio signature")
     q = request.query_params
     agent = q.get("agent") or form.get("agent") or DEFAULT_AGENT
     cp = q.get("counterparty") or q.get("counterparty_id") or form.get("counterparty") or DEFAULT_COUNTERPARTY
@@ -135,6 +153,7 @@ class PhoneWS:
         self.marks = 0
         self.seq = 0
         self.closed = False
+        self.trusted = False  # set by _serve once the carrier is authenticated: main.ws_call then skips the browser passcode
         self.t0 = time.monotonic()
 
     # --- engine-facing (what ws_call / session.iter_client / live.py use) ---
@@ -243,14 +262,20 @@ class PhoneWS:
 
 
 async def _serve(phone: WebSocket, proto: str) -> None:
-    token = _auth_token() if proto == "twilio" else ""
-    if token:
+    if not enabled():
+        await phone.close(code=1008)
+        return
+    if proto == "twilio":
+        token = _auth_token()
         sig = phone.headers.get("x-twilio-signature")
         base = _public_base(phone.headers, "wss", phone.url.netloc)
         path_qs = phone.url.path + (f"?{phone.url.query}" if phone.url.query else "")
-        if not any(validate_signature(token, u, {}, sig) for u in _url_variants(base, path_qs)):
+        if not token or not any(validate_signature(token, u, {}, sig) for u in _url_variants(base, path_qs)):
             await phone.close(code=1008)
             return
+    elif not _exotel_key_ok(phone.query_params.get("key")):
+        await phone.close(code=1008)
+        return
     await phone.accept()
 
     # Wait for `start` (Twilio first sends `connected`).
@@ -279,8 +304,9 @@ async def _serve(phone: WebSocket, proto: str) -> None:
 
     pws = PhoneWS(phone, proto, log)
     pws.stream_sid = sid
+    pws.trusted = True  # authenticated above; the demo passcode is NOT injected
     await pws.queue.put({"type": "websocket.receive", "text": json.dumps(
-        {"type": "start", "agent": log["agent"], "counterparty_id": log["counterparty"], "task_id": params.get("task_id"), "passcode": os.environ.get("DEMO_PASSCODE", "")})})  # fmt: skip
+        {"type": "start", "agent": log["agent"], "counterparty_id": log["counterparty"], "task_id": params.get("task_id")})})  # fmt: skip
     pump = asyncio.create_task(pws.pump())
     try:
         from .main import ws_call  # late import: main includes this router
