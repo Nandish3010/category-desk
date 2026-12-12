@@ -2,7 +2,7 @@
 
 Narration is yours, in English. The calls are spoken live by you as the caller: English for the brand and the manager (Compass), Hinglish for vendors and drivers (Anchor, Harbor), with one deliberate language switch mid-call. Models are non-deterministic, so the agent's wording will differ from earlier checks; the tool actions and numbers will not. Rehearse each call once before recording.
 
-Live app: https://category-desk-32541678980.asia-south1.run.app (passcode-gated for calls). Phone line and email outbox are simulated; data is synthetic.
+Live app: https://category-desk-32541678980.asia-south1.run.app (live calls open, capped). Phone line and email outbox are simulated; data is synthetic.
 
 Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon = Kore (female), Compass = Sulafat (female, Indian English). Models: Gemini Live `gemini-3.8-live` on Vertex AI in asia-south1 (Mumbai); `gemini-3.8-flash` for memory notes, briefs and copy.
 

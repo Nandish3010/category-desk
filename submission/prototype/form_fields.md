@@ -36,13 +36,13 @@ https://category-desk-32541678980.asia-south1.run.app
 
 Landing page (overview for judges): https://category-desk-site-32541678980.asia-south1.run.app
 
-Judge passcode (form's access / credentials field): PLACEHOLDER: the user pastes the passcode here in the form only. Never put it in this file or any public text. Live calls are the main judge path: enter the passcode, pick an agent and a counterparty, press Call. Calls are passcode-gated to protect the Google Cloud credit budget; the console is readable without it.
+Live calls are open: no passcode. Pick an agent and a counterparty on the Console tab, press Call, allow the microphone. Calls are capped (10 min each, 120 min a day, 3 at a time) to protect the credit budget.
 
 ## Public GitHub repository
 https://github.com/Nandish3010/category-desk
 
 ## Demo video link
-PLACEHOLDER: upload the recording (YouTube unlisted or public, or Google Drive with "anyone with the link"), then paste the URL here. Script: `demo_video_script.md`.
+https://youtu.be/l11gjxKPCT8 (YouTube, unlisted, 3:00). Script: `demo_video_script.md`.
 
 ## Build-journey social post link(s)
 PLACEHOLDER: publish `linkedin_post.md` (LinkedIn version and/or the X version), then paste the public post URL(s) here.
@@ -51,9 +51,9 @@ PLACEHOLDER: publish `linkedin_post.md` (LinkedIn version and/or the X version),
 /Users/NS/build-with-gemini/submission/prototype/CategoryDesk_PrototypeDeck.pdf (under 5 MB, 15 slides). Editable source: CategoryDesk_PrototypeDeck.pptx in the same folder.
 
 ## Placeholders to fill before submitting
-Still to fill: the demo video link, the social post link(s) and the judge passcode (pasted only in the form, never in this file). The impact slots are filled; the hours-a-week figure is labelled assumption-based and the onboarding figure is a target, not a result.
+Still to fill: the demo video link, the social post link(s). The impact slots are filled; the hours-a-week figure is labelled assumption-based and the onboarding figure is a target, not a result.
 
 ## Before you submit
-- Replace the PLACEHOLDER values (video link, post link; the passcode goes only in the form's field).
-- Open the live link in a private window to confirm it loads, and place one test call with the passcode.
+- Replace the PLACEHOLDER values (video link, post link).
+- Open the live link in a private window to confirm it loads, and place one test call.
 - Everything simulated is labelled in the deck: phone line (through the real Twilio protocol path), email outbox, synthetic data.
