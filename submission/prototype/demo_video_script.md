@@ -77,7 +77,7 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - Show: timeline (reschedule_slot, flag_short_shipment, notify_warehouse), approval card with rule name, latency chip.
 
 ### 2:30 to 3:00 | Proof and close (deck PDF, then the architecture slide)
-- Show the deck telephony slide (noise table) for about 8 seconds. Say: "The judges asked for telephony under noise. On Vertex AI in Mumbai, through the real Twilio Media Streams path, median reply latency is one point five seconds on a clean line and one second at ten dB noise, down from two point three and two seconds on our earlier setup, and the task succeeded three of three at both levels. Three calls per level, a simulated phone line, not a carrier call."
+- Show the deck telephony slide (noise table) for about 8 seconds. Say: "The judges asked for telephony under noise. On Vertex AI in Mumbai, through the real Twilio Media Streams path, median reply latency is about one point four seconds at every noise level, down from two point three seconds on our earlier setup, and the task succeeded twenty-nine times out of thirty. Ten calls per noise level, a simulated phone line, not a carrier call."
 - Show the architecture slide for about 8 seconds. Say: "Gemini Live runs on Vertex AI in Mumbai; Cloud Run uses its service account, no API key in the cloud path; Secret Manager holds the demo passcode; Firestore holds shared state."
 - Close on the thank-you slide. Say: "Python decides every number. Category Desk: an AI category team, any category, on Gemini Live and Google Cloud. Try it at the link, code on GitHub."
 - Slide numbers: check them in the final deck PDF before recording (telephony table and architecture are the two proof slides).
@@ -98,4 +98,4 @@ Voices (Indian-accented): Anchor = Puck (male), Harbor = Charon (male), Beacon =
 - Easiest workflow: record each segment separately as its own short take (growth tab, three calls, proof slides), then join them.
 - Honesty lines to keep in the narration: the data is synthetic, the email outbox is simulated, and the phone-line results are a simulation of the Twilio path, not a carrier call. Also say once, in your own words, that the agents are AI and say so when asked.
 - Bonus if time allows (cut first): a short Compass voice call with Priya, "Treats is down 12%, I have 5 lakh this month, what should we do?", then hand the PawPure promo funding to Anchor.
-- Latency numbers in the closing narration are from the Vertex AI asia-south1 section of app/reports/telephony_latency.md (3 calls per level; barge-in at 10 dB cleared 4 of 5 runs, about 0.4 to 0.5 s). Read only those.
+- Latency numbers in the closing narration are from the Vertex AI asia-south1 section of app/reports/telephony_latency.md (run of 12 Dec 2026: 10 calls per level; 29/30 tasks; barge-in 12 of 12, about 0.3 s). Read only those.
