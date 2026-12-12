@@ -222,12 +222,12 @@
     <h2 id="num-h" class="sec-h">Real numbers, <em>honest captions.</em></h2>
     <div class="measured">
       <div class="m-fig"><p class="m-big">≈ ₹12–16 <span>per completed phone call</span></p><p class="m-cav">Estimate: published Vertex AI and Twilio India prices (read 11 Dec 2026) × measured call seconds. ₹3–7 in the app, without a phone line.</p></div>
-      <div class="m-fig"><p class="m-big">Replies in ~1.5 s <span>1.0 s in 10 dB noise</span></p><p class="m-cav">Median, end of caller speech to first agent audio. Simulated phone line, Gemini Live on Vertex AI (asia-south1), 3 calls per level. Not a real PSTN call.</p></div>
+      <div class="m-fig"><p class="m-big">Replies in ~1.4 s <span>clean or in 10 dB road noise</span></p><p class="m-cav">Median, end of caller speech to first agent audio (1.37 s clean, 1.44 s at 10 dB). Simulated phone line, Gemini Live on Vertex AI (asia-south1), 10 calls per level. Not a real PSTN call.</p></div>
     </div>
     <div class="stats" id="stats">
       <div class="stat"><p class="num mono"><span data-count="4" data-fmt="0">4</span></p><p class="cap">voice agents: Compass, Beacon, Anchor, Harbor</p></div>
-      <div class="stat"><p class="num mono"><span data-count="6">6</span><small>/6</small></p><p class="cap">simulated phone calls completed their task (reschedule and short-shipment approval)</p></div>
-      <div class="stat"><p class="num mono">~<span data-count="326">326</span><small> ms</small></p><p class="cap">for the agent to stop talking when the caller interrupts, clean line</p></div>
+      <div class="stat"><p class="num mono"><span data-count="29">29</span><small>/30</small></p><p class="cap">simulated phone calls completed their task (reschedule and short-shipment approval), 10 per noise level</p></div>
+      <div class="stat"><p class="num mono">~<span data-count="330">330</span><small> ms</small></p><p class="cap">for the agent to stop talking when the caller interrupts; 12 of 12 interruptions, clean to 10 dB noise</p></div>
       <div class="stat"><p class="num mono"><span data-count="9">9</span></p><p class="cap">languages the vendor agents are built to mirror (English plus 8 Indian ones); live checks confirmed English, Kannada and Malayalam</p></div>
       <div class="stat"><p class="num mono"><span data-count="205">205</span></p><p class="cap">automated test functions, run against both SQLite and a Firestore fake</p></div>
     </div>
