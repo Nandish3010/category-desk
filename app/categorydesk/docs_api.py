@@ -1,6 +1,6 @@
 """POST /api/calls/{call_id}/document: the caller uploads a photo or PDF of a document during a live Beacon or Harbor call.
 
-Gates, in order: demo passcode -> the call must be running on this server, and be a Beacon or Harbor call -> size, real file type ->
+Gates, in order: demo passcode (skipped in OPEN_DEMO mode) -> the call must be running on this server, and be a Beacon or Harbor call -> size, real file type ->
 per-call and per-day upload caps -> one Gemini vision read (docvision.py) -> Python checks -> evidence row + timeline event -> the live
 agent is told the result (ctx.inject). The counterparty, application and PO come from the CALL, never from the request, so a caller can
 only ever touch their own records. The image is processed in memory and dropped; it is not stored anywhere.
@@ -103,7 +103,7 @@ def _process(ctx: CallContext, ex: docvision.Extracted) -> dict[str, Any]:
     return out
 
 
-@router.post("/api/calls/{call_id}/document", dependencies=[Depends(gate.require_passcode)])
+@router.post("/api/calls/{call_id}/document", dependencies=[Depends(gate.require_visitor)])
 async def upload_document(call_id: str, request: Request) -> dict[str, Any]:
     ctx = active_calls.get(call_id)
     if ctx is None:

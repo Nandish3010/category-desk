@@ -184,7 +184,7 @@ class PlayBody(BaseModel):
     kind: str = ""
 
 
-@router.post("/cross/{a}/{b}/play", dependencies=[Depends(gate.require_passcode)])
+@router.post("/cross/{a}/{b}/play", dependencies=[Depends(gate.require_visitor)])
 def cross_play(a: str, b: str, body: PlayBody) -> dict[str, Any]:
     """Propose a play: it is filed as an approval for the category manager; nothing is created until they approve it."""
     r = cross.propose_play(a, b, body.kind)

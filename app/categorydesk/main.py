@@ -95,13 +95,21 @@ def _runner():
 
 @app.get("/api/state")
 def api_state(full: bool = Depends(redact.full_access)):
-    return redact.view({**build_state(), "passcode_required": gate.required()}, full)  # no passcode: rule limits and floors are redacted
+    return redact.view({**build_state(), "passcode_required": gate.required() and not gate.open_demo(), "open_demo": gate.open_demo()}, full)  # no passcode: rule limits and floors are redacted
 
 
 @app.get("/api/health")
 def api_health():
     """Liveness for monitors (Cloud Run reserves /healthz, so this lives under /api). Cheap: no store access."""
     return {"ok": True}
+
+
+@app.get("/api/config")
+def api_config():
+    """Public, read-only: whether visitors may call without a passcode (OPEN_DEMO) and the caps to show in small print. No secrets."""
+    return {"open_demo": gate.open_demo(),
+            "caps": {"call_minutes": gate.max_call_seconds() / 60, "call_minutes_per_day": gate.daily_cap_seconds() / 60,
+                     "concurrent_calls": gate.max_concurrent_calls()}}  # fmt: skip
 
 
 class Auth(BaseModel):
@@ -141,7 +149,7 @@ class Decision(BaseModel):
     overrides: dict[str, Any] | None = None
 
 
-@app.post("/api/approvals/{approval_id}", dependencies=[Depends(gate.require_passcode)])
+@app.post("/api/approvals/{approval_id}", dependencies=[Depends(gate.require_visitor)])
 def api_decide(approval_id: str, body: Decision):
     r = common.decide_approval_row(approval_id, body.decision, body.note, body.overrides)
     if not r.get("ok"):
@@ -150,7 +158,7 @@ def api_decide(approval_id: str, body: Decision):
     return r
 
 
-@app.post("/api/events/{event_id}/undo", dependencies=[Depends(gate.require_passcode)])
+@app.post("/api/events/{event_id}/undo", dependencies=[Depends(gate.require_visitor)])
 def api_undo(event_id: int):
     r = common.undo_event(event_id)
     if not r.get("ok"):
@@ -189,7 +197,7 @@ def api_relationship(counterparty_id: str, full: bool = Depends(redact.full_acce
 async def api_meeting_brief(request: Request, meeting_id: str, refresh: bool = False, x_demo_passcode: str | None = Header(default=None)):
     """Brief for a leadership meeting (generated once, cached on the meeting row).
 
-    Generating (refresh, or the first brief of a meeting) is a billed Gemini call plus a store write: it needs the passcode and
+    Generating (refresh, or the first brief of a meeting) is a billed Gemini call plus a store write: it needs the passcode (or OPEN_DEMO) and
     is capped per day (MAX_BRIEFS_PER_DAY). Without them the cached brief, or the template brief, is served and nothing is written."""
     from . import relationships
 
@@ -198,7 +206,7 @@ async def api_meeting_brief(request: Request, meeting_id: str, refresh: bool = F
         if not m:
             return None
         generate = False
-        if (refresh or relationships.cached_brief(m["vendor_id"]) is None) and gate.is_authorized(request, x_demo_passcode):
+        if (refresh or relationships.cached_brief(m["vendor_id"]) is None) and gate.may_write(request, x_demo_passcode):
             generate = gate.take_generation()
         out = relationships.get_brief(m["vendor_id"], refresh=refresh, generate=generate)
         return {"meeting": out["meeting"] or m, "brief": out["brief"], "facts": out["facts"]}
@@ -318,7 +326,7 @@ async def ws_call(ws: WebSocket):
             with contextlib.suppress(Exception):
                 await ws.close()
             return
-        if not getattr(ws, "trusted", False):  # the phone bridge authenticates the carrier itself (signature / stream key)
+        if not getattr(ws, "trusted", False) and not gate.open_demo():  # OPEN_DEMO: no passcode, the caps below still apply. The phone bridge authenticates the carrier itself (signature / stream key)
             res = gate.attempt(start.get("passcode") if isinstance(start.get("passcode"), str) else "", gate.client_ip(ws))
             if res != "ok":
                 await send({"type": "error", "message": gate.MESSAGES.get(res, gate.MESSAGES["bad"])})

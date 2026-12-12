@@ -4,6 +4,10 @@
   in the start message) need it. Any alphanumeric passcode of any length works. Unset = open for local dev and tests, but on
   Cloud Run (K_SERVICE set) an unset passcode FAILS CLOSED: calls and writes are refused.
   Reading /api/state, /api/agents and /ws/events stays public (read-only console).
+- OPEN_DEMO=1 (the hackathon deployment): visitors need no passcode to place calls, upload document photos, approve / reject /
+  undo, create plays or generate briefs (require_visitor / may_write). Every cap below still applies, per deployment. The
+  passcode stays the key for admin routes (POST /api/reset) and for the unredacted policy numbers; with OPEN_DEMO on and no
+  passcode set, those are simply unavailable (fail closed) and redaction stays on for everyone.
 - Brute force: failed passcode attempts are counted per client IP (first X-Forwarded-For hop) and globally in an
   in-process sliding window (AUTH_MAX_FAILURES per AUTH_WINDOW_SECONDS per IP, AUTH_GLOBAL_MAX_FAILURES overall); past that
   every attempt, right or wrong, is answered with 429 until the window clears.
@@ -39,20 +43,26 @@ def on_cloud_run() -> bool:
     return bool(os.environ.get("K_SERVICE", "").strip())
 
 
+def open_demo() -> bool:
+    """OPEN_DEMO=1: calls and console writes are open to visitors (capped); admin routes and private numbers stay passcode-only."""
+    return os.environ.get("OPEN_DEMO", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def required() -> bool:
-    return bool(passcode()) or on_cloud_run()
+    """True when the passcode guards anything (private numbers at least), so readers are redacted until they prove it."""
+    return bool(passcode()) or on_cloud_run() or open_demo()
 
 
 def misconfigured() -> bool:
-    """Deployed (Cloud Run) without a passcode: nothing that costs money or writes may be allowed."""
-    return on_cloud_run() and not passcode()
+    """Deployed (Cloud Run) or open-demo without a passcode: nothing admin-only or private may be allowed."""
+    return (on_cloud_run() or open_demo()) and not passcode()
 
 
 def check(given: str | None) -> bool:
     """Pure comparison (no rate limiting): see attempt() for the throttled version."""
     want = passcode()
     if not want:
-        return not on_cloud_run()
+        return not (on_cloud_run() or open_demo())
     g = given.strip() if isinstance(given, str) else ""
     return hmac.compare_digest(want.encode(), g.encode())
 
@@ -131,6 +141,7 @@ MESSAGES = {
     "bad": "Demo passcode required to place a call. The console is read-only without it.",
     "locked": "Too many wrong passcodes. Try again in a few minutes.",
     "unconfigured": "This deployment has no demo passcode configured, so calls and changes are disabled.",
+    "admin_unconfigured": "This action needs the admin passcode, which is not configured on this deployment.",
 }
 
 
@@ -143,6 +154,20 @@ def require_passcode(request: Request, x_demo_passcode: str | None = Header(defa
     if res == "unconfigured":
         raise HTTPException(status_code=503, detail=MESSAGES["unconfigured"])
     raise HTTPException(status_code=401, detail="Demo passcode required")
+
+
+def require_visitor(request: Request, x_demo_passcode: str | None = Header(default=None)) -> None:
+    """Dependency for visitor-level writes (approve / undo / plays / document photos): open in OPEN_DEMO mode, else the passcode.
+
+    Only the passcode-free path is skipped; the daily / per-call / concurrency / brief / document caps live elsewhere and still apply."""
+    if open_demo():
+        return
+    require_passcode(request, x_demo_passcode)
+
+
+def may_write(request: Request, given: str | None) -> bool:
+    """Soft visitor-level check (briefs): True in OPEN_DEMO mode, else only with a valid passcode."""
+    return open_demo() or is_authorized(request, given)
 
 
 def is_authorized(request: Request, given: str | None) -> bool:

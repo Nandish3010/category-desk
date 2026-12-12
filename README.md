@@ -4,7 +4,7 @@
 
 Built for the *Build with Google Gemini* hackathon, track **Voice-Driven Agentic Workflow Automation**.
 
-**Live app:** https://category-desk-32541678980.asia-south1.run.app (live calls need the judge passcode from the submission form). **Overview site:** https://category-desk-site-32541678980.asia-south1.run.app **All data is synthetic** (an invented Indian pet-care retailer and an invented beauty retailer); nothing comes from a real company.
+**Live app:** https://category-desk-32541678980.asia-south1.run.app (open demo: no passcode, one click to place a live call; calls are capped at 10 minutes each, 3 at a time and 120 minutes a day for everyone). **Overview site:** https://category-desk-site-32541678980.asia-south1.run.app **All data is synthetic** (an invented Indian pet-care retailer and an invented beauty retailer); nothing comes from a real company.
 
 | Agent | Role | Talks to | Voice |
 |---|---|---|---|
@@ -81,10 +81,10 @@ Backends (set in `../.env`; see [`.env.example`](.env.example)):
 - **AI Studio:** `GEMINI_API_KEY=...` and `GOOGLE_GENAI_USE_VERTEXAI=0`.
 - **Vertex AI:** `gcloud auth application-default login`, then `GOOGLE_CLOUD_PROJECT=<your project>` (Vertex is used only when this is set explicitly or on Cloud Run; there is no built-in project).
 
-Locally `DEMO_PASSCODE` is optional (unset means open). On Cloud Run an unset passcode refuses calls and writes. The phone bridge (`/twilio/*`, `/exotel/stream`) is off unless `TELEPHONY_ENABLED=1` and needs `TWILIO_AUTH_TOKEN` or `EXOTEL_STREAM_KEY`. `scripts/phone_sim.py` reproduces the telephony latency report (it starts its own server with these set); `scripts/live_checks.py` reruns the typed live checks.
+Locally `DEMO_PASSCODE` is optional (unset means open). On Cloud Run an unset passcode refuses calls and writes. `OPEN_DEMO=1` (set by `deploy.sh`, default off) lets anyone place calls, upload document photos, approve / undo, create plays and generate briefs without a passcode; every cap (`MAX_CALL_MINUTES`, `MAX_CALL_MINUTES_PER_DAY`, `MAX_CONCURRENT_CALLS`, `MAX_BRIEFS_PER_DAY`, document limits, the WebSocket Origin check) still applies, policy floors and walk-away prices stay redacted for visitors, and `DEMO_PASSCODE` still guards `POST /api/reset` and the unredacted numbers. The phone bridge (`/twilio/*`, `/exotel/stream`) is off unless `TELEPHONY_ENABLED=1` and needs `TWILIO_AUTH_TOKEN` or `EXOTEL_STREAM_KEY`. `scripts/phone_sim.py` reproduces the telephony latency report (it starts its own server with these set); `scripts/live_checks.py` reruns the typed live checks.
 
 ## Deploy
 
-`app/scripts/deploy.sh` deploys to Cloud Run with the key and a demo passcode from Secret Manager, per-call and daily time caps, and `STORE=firestore`.
+`app/scripts/deploy.sh` deploys to Cloud Run with the key and a demo passcode (admin and private numbers only) from Secret Manager, `OPEN_DEMO=1`, per-call and daily time caps, and `STORE=firestore`.
 
 See [SPEC.md](SPEC.md) for the product spec and [BUILD.md](BUILD.md) for the build contract.

@@ -91,6 +91,8 @@ function toast(msg, kind) {
 }
 /* demo passcode: asked once, kept in localStorage; without it the console stays read-only */
 let passRequired = false;
+let openDemo = false;  // server OPEN_DEMO: no passcode for calls / writes (learned from /api/config and /api/state)
+function setOpenDemo(v) { openDemo = !!v; if (openDemo) passRequired = false; }
 const getPass = () => localStorage.getItem('cd_passcode') || '';
 function modal(kids, onEsc) {
   const wrap = h('div', { class: 'pm-back', role: 'dialog', 'aria-modal': 'true' }, h('div', { class: 'pm' }, kids));
@@ -114,8 +116,8 @@ function explainCallError(msg) {
   if (/too many wrong passcodes/i.test(m)) return ['Too many wrong passcodes', 'Wait about 10 minutes, then enter the passcode from the submission form again. Copy it exactly.'];
   if (/passcode/i.test(m) && !/configured/i.test(m)) return ['That passcode was not accepted', 'Use Enter passcode in the Start here bar (or press Call again) and type the judge passcode from the submission form.'];
   if (/no demo passcode configured/i.test(m)) return ['Calls are switched off on this deployment', 'The demo passcode is not set on the server, so live calls are disabled. Please contact the team that submitted this project.'];
-  if (/line is busy|too many calls/i.test(m)) return ['All 3 call lines are busy', 'Other judges are on calls right now. Wait a minute or two and press Call again. A line frees up as soon as someone hangs up.'];
-  if (/daily call budget/i.test(m)) return ["Today's live call budget is used up", 'To keep costs under control the demo allows a fixed number of call minutes per day. It resets tomorrow (UTC). You can still read the dashboard, approvals and past call memories.'];
+  if (/line is busy|too many calls/i.test(m)) return ['All call lines are busy', 'Other visitors are on calls right now. Wait a minute or two and press Call again. A line frees up as soon as someone hangs up.'];
+  if (/daily call budget/i.test(m)) return ["Today's live call budget is used up", 'To keep costs under control the demo allows a fixed number of call minutes per day, shared by everyone. It resets tomorrow (UTC). You can still read the dashboard, approvals and past call memories.'];
   if (/unknown agent or counterparty/i.test(m)) return ['That agent or contact is not available', 'Reload the page, pick an agent and a counterparty again, then press Call.'];
   if (/no start message/i.test(m)) return ['The call did not start', 'The connection was too slow to begin. Check your network and press Call again.'];
   return ['The call could not start', (m || 'Something went wrong on the server.') + ' Wait a few seconds and press Call again; if it keeps failing, reload the page.'];
@@ -150,8 +152,8 @@ function confirmModal(title, body, okLabel) {
     setTimeout(() => ok.focus(), 30);
   });
 }
-async function ensurePasscode() {
-  if (!passRequired) return '';
+async function ensurePasscode(force) {  // force: an explicit "Enter passcode" click, also in open demo (unlocks the private numbers)
+  if (!passRequired && !(force && openDemo)) return '';
   let p = getPass(), err = '';
   for (let i = 0; i < 4; i++) {
     if (p) {
@@ -166,7 +168,7 @@ async function ensurePasscode() {
     p = await askPasscode(err);
     if (!p) break;
   }
-  toast('Passcode needed: the console is read-only without it. The passcode is in the submission form.', 'error');
+  toast(openDemo ? 'No passcode saved. You can keep using the demo: calls and approvals are open. The passcode only unlocks the private policy numbers.' : 'Passcode needed: the console is read-only without it. The passcode is in the submission form.', openDemo ? '' : 'error');
   throw new Error('Demo passcode required');
 }
 async function api(method, path, body) {
@@ -191,7 +193,7 @@ async function loadState() {
   try {
     const s = await api('GET', '/api/state');
     S.mode = s.mode || S.mode;
-    passRequired = !!s.passcode_required;
+    openDemo = !!s.open_demo; passRequired = !!s.passcode_required && !openDemo;
     S.events = asList(s.events).map(normEvent);
     reconcileLive();
     S.approvals = asList(s.approvals);
