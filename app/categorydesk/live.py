@@ -115,6 +115,12 @@ class _Latency:
         return None
 
 
+def run_tool_calls(ctx: CallContext, calls: list[Any]) -> list[dict[str, Any]]:
+    """The function calls of ONE model turn, run one after another in the order given (never in parallel): a later call such as
+    set_onboarding_status must see the write of an earlier one such as mark_doc_received in the same turn."""
+    return [common.run_tool(ctx, fc.name, dict(fc.args or {})) for fc in calls]
+
+
 async def run_call(ws, ctx: CallContext, system_instruction: str, opening: str) -> None:
     settings = config.get_settings()
     client = config.genai_client(live=True)
@@ -193,8 +199,9 @@ async def _run_session(client, settings, cfg, ctx, ws, opening, tr, lat, stop, e
 
         async def handle_tool_call(tc: Any) -> None:
             calls = list(tc.function_calls or [])
-            # run all calls of this round in parallel, off the event loop; answer Gemini first, tell the browser after
-            results = await asyncio.gather(*(asyncio.to_thread(common.run_tool, ctx, fc.name, dict(fc.args or {})) for fc in calls))
+            # run the calls of this round one after another, in the order given, off the event loop (a later call, for example
+            # set_onboarding_status after mark_doc_received, must see the earlier call's write); answer Gemini first, tell the browser after
+            results = await asyncio.to_thread(run_tool_calls, ctx, calls)
             silent = types.FunctionResponseScheduling.SILENT  # note-taking tools: no new spoken turn (see common.SILENT_TOOLS)
             responses = [types.FunctionResponse(id=fc.id, name=fc.name, response={"result": r},
                                                 scheduling=silent if fc.name in common.SILENT_TOOLS and r.get("ok") is not False else None)

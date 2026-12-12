@@ -17,6 +17,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -51,6 +52,11 @@ LINES = {
     "L4": {"ref": "Haan sahi hai", "tts": "हाँ, सही है।"},
 }  # fmt: skip
 SCRIPT = ["L1", "L2", "L3", "L4"]
+# Short yes answers, played when the agent's turn ends with a question / read-back (Harbor reads back and waits for a spoken yes before any write).
+LINES["Y1"] = {"ref": "Haan, kar do", "tts": "हाँ, कर दो।"}
+LINES["Y2"] = {"ref": "Haan, theek hai", "tts": "हाँ, ठीक है।"}
+YES_LINES = ["Y1", "Y2"]
+QUESTION_RE = re.compile(r"(de dun|de doon|kar dun|kar doon|kar du|karun|karu|kar dein|theek hai|sahi hai|sahi\b|confirm|shall i|should i|\bok\b|okay)\W*$")
 TTS_STYLE = "a tired truck driver talking on a phone from a noisy highway, quick and casual"
 
 
@@ -319,6 +325,44 @@ class SimCall:
                 return ts
         return None
 
+    def agent_asked(self, debug_get, need_readback: bool = False) -> bool:
+        """True when the agent's last finished utterance ends with a question or read-back that wants a yes."""
+        dbg = debug_get(self.sid)
+        said = [t["text"].strip() for t in (dbg or {}).get("transcript", []) if t["role"] == "agent"]
+        if not said:
+            return False
+        tail = said[-1][-90:].lower()
+        if need_readback and not re.search(r"\d|\b(assi|asi|assee|eighty|carton|cartons|कार्टन|अस्सी)\b", tail):
+            return False
+        return tail.rstrip().endswith(("?", "？")) or bool(QUESTION_RE.search(tail))
+
+    async def exchange(self, line: str, barge: bool, debug_get, tools_seen: int) -> dict:
+        clears_before = len(self.clears)
+        playing_at_start = time.monotonic() < self.play_until
+        self.say(line)
+        while self.sending_speech and not self.closed_at:
+            await asyncio.sleep(0.01)
+        speech_start, speech_end = self.speech_started_at, self.speech_ended_at
+        resp_t = None
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline and not self.closed_at:
+            resp_t = self.first_audio_after(speech_end)
+            if resp_t:
+                break
+            await asyncio.sleep(0.02)
+        turn = {"line": line, "ref": LINES[line]["ref"], "barge_in": bool(barge and playing_at_start),
+                "latency_ms": round((resp_t - speech_end) * 1000) if resp_t else None}
+        if turn["barge_in"]:
+            cl = [c for c in self.clears[clears_before:] if c >= speech_start]
+            turn["barge_clear_ms"] = round((cl[0] - speech_start) * 1000) if cl else None
+            turn["agent_audio_after_clear_ms"] = None
+        if resp_t:
+            await self.wait_agent_done(after=speech_end)
+        await asyncio.sleep(0.3)  # let the final transcript line land
+        dbg = debug_get(self.sid)
+        turn["tool_calls"] = (len(dbg["tools"]) if dbg else 0) - tools_seen
+        return turn
+
     async def run(self, debug_get) -> dict:
         import websockets
 
@@ -358,32 +402,19 @@ class SimCall:
                             await self.wait_agent_done(after=self.t_start)
                     if self.closed_at:
                         break
-                    clears_before = len(self.clears)
-                    playing_at_start = time.monotonic() < self.play_until
-                    self.say(line)
-                    while self.sending_speech and not self.closed_at:
-                        await asyncio.sleep(0.01)
-                    speech_start, speech_end = self.speech_started_at, self.speech_ended_at
-                    resp_t = None
-                    deadline = time.monotonic() + 25
-                    while time.monotonic() < deadline and not self.closed_at:
-                        resp_t = self.first_audio_after(speech_end)
-                        if resp_t:
-                            break
-                        await asyncio.sleep(0.02)
-                    turn = {"line": line, "ref": LINES[line]["ref"], "barge_in": bool(barge and playing_at_start),
-                            "latency_ms": round((resp_t - speech_end) * 1000) if resp_t else None}
-                    if turn["barge_in"]:
-                        cl = [c for c in self.clears[clears_before:] if c >= speech_start]
-                        turn["barge_clear_ms"] = round((cl[0] - speech_start) * 1000) if cl else None
-                        turn["agent_audio_after_clear_ms"] = None
-                    if resp_t:
-                        await self.wait_agent_done(after=speech_end)
-                    dbg = debug_get(self.sid)
-                    ntools = len(dbg["tools"]) if dbg else 0
-                    turn["tool_calls"] = ntools - tools_seen
-                    tools_seen = ntools
+                    turn = await self.exchange(line, barge, debug_get, tools_seen)
+                    tools_seen += turn["tool_calls"]
                     turns.append(turn)
+                    # Realistic caller: if the agent's turn ended with a question / read-back ("de dun?", "sahi?", "confirm?"), answer it with a
+                    # short natural yes (same noise, same line) before moving on in the script. After the last script line only a read-back that names a quantity is answered (not 'anything else?').
+                    last_line = i == len(SCRIPT) - 1
+                    for k in range(2):
+                        if self.closed_at or not self.agent_asked(debug_get, need_readback=last_line):
+                            break
+                        turn = await self.exchange(YES_LINES[(i + k) % len(YES_LINES)], False, debug_get, tools_seen)
+                        turn["confirm"] = True
+                        tools_seen += turn["tool_calls"]
+                        turns.append(turn)
                     if self.closed_at:
                         break
                 # let the agent finish its closing; then hang up like a caller would
@@ -447,7 +478,7 @@ class Server:
         self.tmp.cleanup()
 
     def reset(self) -> None:
-        httpx.post(f"{self.base}/api/reset", timeout=10).raise_for_status()
+        httpx.post(f"{self.base}/api/reset", headers={"X-Demo-Passcode": os.environ.get("DEMO_PASSCODE", "")}, timeout=10).raise_for_status()
 
     def add_task(self) -> str:
         """Compass would delegate this call via create_task; the sim inserts the same row into the sim DB."""
@@ -494,6 +525,7 @@ def run_one(server: Server, level: str, run_idx: int, noise_kind: str, barge_in:
                 "duration_s": round(time.monotonic() - t0, 1), "outcome": server.outcome(),
                 "server_latency_ms": (dbg or {}).get("server_latency_ms", []),
                 "tools": [t["name"] for t in (dbg or {}).get("tools", [])],
+                "tool_log": [{"name": t["name"], "args": t.get("args"), "result": t.get("result")} for t in (dbg or {}).get("tools", [])],
                 "errors": (dbg or {}).get("errors", []),
                 "heard": [t["text"] for t in (dbg or {}).get("transcript", []) if t["role"] == "caller"],
                 "agent_said": [t["text"] for t in (dbg or {}).get("transcript", []) if t["role"] == "agent"]})  # fmt: skip
@@ -503,14 +535,14 @@ def run_one(server: Server, level: str, run_idx: int, noise_kind: str, barge_in:
 NOISE_PLAN = ["road", "dock", "mixed"]  # run 1, 2, 3; run 3 is also the barge-in run
 
 
-def run_matrix(levels: list[str], runs: int, log=print, with_task: bool = True) -> list[dict]:
+def run_matrix(levels: list[str], runs: int, log=print, with_task: bool = True, barge_runs: int = 1) -> list[dict]:
     ensure_tts()
     out = []
     with Server() as server:
         for li, level in enumerate(levels):
             for r in range(runs):
                 kind = NOISE_PLAN[r % len(NOISE_PLAN)]
-                barge = r == runs - 1
+                barge = r >= runs - barge_runs  # the last `barge_runs` runs of each level are barge-in runs
                 log(f"[{level} dB] run {r + 1}/{runs} noise={kind if level != 'clean' else 'none'} barge_in={barge}")
                 res = run_one(server, level, r + 1, kind, barge, seed=1000 * (li + 1) + r, with_task=with_task)
                 lat = [t["latency_ms"] for t in res["turns"]]
@@ -524,11 +556,12 @@ def main() -> None:
     ap.add_argument("--levels", default="clean")
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--out", default="")
+    ap.add_argument("--barge-runs", type=int, default=1, help="how many of the runs per level (the last ones) are barge-in runs")
     ap.add_argument("--no-task", action="store_true", help="do not pre-create the delegated Compass task (Harbor must know the PO itself)")
     a = ap.parse_args()
     if not config.get_settings().live_ready:
         sys.exit("No model backend: use Vertex (ADC) or set GEMINI_API_KEY")
-    res = run_matrix(a.levels.split(","), a.runs, with_task=not a.no_task)
+    res = run_matrix(a.levels.split(","), a.runs, with_task=not a.no_task, barge_runs=a.barge_runs)
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=2, ensure_ascii=False))
 

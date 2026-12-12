@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -32,6 +33,7 @@ class CallContext:
     inject: Callable[[dict[str, str]], Awaitable[None]] | None = None
     doc_uploads: int = 0
     doc_lock: Any = None
+    tool_lock: Any = field(default_factory=threading.RLock)  # tools.common.run_tool: one tool at a time per call, so calls of one model turn run in order
 
 
 def make_ctx(agent: str = "harbor", counterparty_id: str = "DRV-07", call_id: str = "CALL-TEST") -> CallContext:

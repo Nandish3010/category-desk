@@ -208,6 +208,13 @@ def check_promise(ctx, kwargs: dict[str, Any]) -> dict[str, Any] | None:
         return _refuse(f"that promise is already on file as an open promise ({dup['id']}: \"{dup['text']}\"): do not log it again; only log a NEW promise "
                        "that was made on this call, and use mark_promise if it was kept or broken")
     # a promise THEY make must come from the caller's own words; ours may come from what we said and they accepted
+    if after_goodbye(turns):  # only what was said up to and including the goodbye can be logged, not what the agent adds after it
+        last_i = max(i for i, t in enumerate(turns) if t["role"] == "caller")
+        turns = turns[: last_i + 1]
+        said_before = " ".join(t["text"] for t in turns).lower()
+        words_ = [w for w in re.findall(r"[a-zA-Z]{4,}", text.lower()) if w not in _STOP]
+        if not words_ or sum(1 for w in words_ if _stem(w) in said_before) / len(words_) < 0.5:
+            return _refuse(_AFTER_BYE)
     roles = ("caller",) if str(kwargs.get("direction")) == "theirs" else ("caller", "agent")
     said = " ".join(t["text"] for t in turns if t["role"] in roles).lower()
     said_all = " ".join(t["text"] for t in turns).lower()
@@ -234,6 +241,16 @@ def _agent_turn_before_last_caller(turns: list[dict[str, str]]) -> str:
     return ""
 
 
+def after_goodbye(turns: list[dict[str, str]]) -> bool:
+    """The caller's latest turn is a goodbye/thanks without a yes in it ("Yes please. Bye." is still a yes)."""
+    last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
+    return has_closing(last_caller) and not has_yes(last_caller)
+
+
+_AFTER_BYE = ("the caller has already said goodbye and nothing new may be recorded now: do not log anything or promise anything new. "
+              "Say one short goodbye sentence in the language the caller speaks (not another language), then call end_call")
+
+
 def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
     """None when the write is backed by the caller's words; else a refusal dict for the model.
 
@@ -245,6 +262,8 @@ def check_write(ctx, name: str, kwargs: dict[str, Any]) -> dict[str, Any] | None
         return _refuse("the caller has not said anything yet")
     last_caller = next((t["text"] for t in reversed(turns) if t["role"] == "caller"), "")
     if not has_yes(last_caller, str(kwargs.get("decision") or "") if name == "decide_approval" else ""):
+        if has_closing(last_caller):
+            return _refuse(_AFTER_BYE + " (a write after the goodbye needs a fresh clear yes from the caller)")
         return _refuse("the caller's latest words are not a clear yes: read the action back in one casual sentence, in their language, and wait for their yes")
     if name in READBACK_TOOLS:
         prev_agent = _agent_turn_before_last_caller(turns)

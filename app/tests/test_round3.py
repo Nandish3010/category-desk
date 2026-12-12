@@ -280,6 +280,9 @@ def test_promise_must_have_been_said_and_be_within_authority():
     assert r["ok"] is False  # a seeded old promise, nobody said it on this call
     ctx.transcript.append({"role": "agent", "text": "I will send you the margin sheet tomorrow."})
     r = run_tool(ctx, "log_promise", {"counterparty": "V-WHI", "direction": "ours", "text": "Send the margin sheet tomorrow"})
+    assert r["ok"] is False and "goodbye" in r["error"]  # first said after the caller's bye: not loggable without a fresh yes
+    ctx.transcript.append({"role": "caller", "text": "Yes, okay, send it."})
+    r = run_tool(ctx, "log_promise", {"counterparty": "V-WHI", "direction": "ours", "text": "Send the margin sheet tomorrow"})
     assert r["ok"] is True
 
 

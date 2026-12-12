@@ -492,7 +492,7 @@ def test_duplicate_or_unraised_promise_is_refused_by_the_guard():
     r = run_tool(ctx, "log_promise", {"counterparty": "PAWPURE", "direction": "ours", "text": "Review the payment dispute and revert"})
     assert r["ok"] is False and "already on file" in r["error"] and "PRM-DUP001" in r["error"]
     r = run_tool(ctx, "log_promise", {"counterparty": "PAWPURE", "direction": "ours", "text": "Send the FSSAI certificate copies tomorrow"})
-    assert r["ok"] is False and "not said on this call" in r["error"]
+    assert r["ok"] is False and ("not said on this call" in r["error"] or "goodbye" in r["error"])
     ctx.transcript = [{"role": "agent", "text": "Please send the FSSAI certificate copies tomorrow"}, {"role": "caller", "text": "yes I will send the FSSAI certificate copies tomorrow"}]
     assert run_tool(ctx, "log_promise", {"counterparty": "PAWPURE", "direction": "theirs", "text": "Send the FSSAI certificate copies tomorrow"})["ok"]
 

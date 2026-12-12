@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .. import bus, db
+from .. import bus, db, readcache
 from ..growth import GrowthDataNotLoaded
 from ..session import CallContext
 from ..store import Txn, get_store
@@ -277,6 +277,13 @@ def undo_event(event_id: int) -> dict[str, Any]:
 
 
 def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[str, Any]:
+    """Run one tool. Serialised per call (ctx.tool_lock): a decision tool must see the writes of the tool before it, even when the
+    model emitted both in one turn (live.py also runs a turn's calls one after another, in the order given)."""
+    with ctx.tool_lock:
+        return _run_tool(ctx, name, args)
+
+
+def _run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[str, Any]:
     args = dict(args or {})
     spec = TOOLS.get(name)
     if spec is None or (ctx.allowed_tools is not None and name not in ctx.allowed_tools):
@@ -322,6 +329,8 @@ def run_tool(ctx: CallContext, name: str, args: dict[str, Any] | None) -> dict[s
         result = {"ok": False, "error": f"Bad arguments: {e}"}
     except Exception as e:  # tool bug must not kill the call
         result = {"ok": False, "error": f"Tool failed: {e}"}
+    if spec.write:
+        readcache.clear()  # a write happened: no console read cached before it may feed the next decision
     if spec.write and result.get("ok") is False and not result.get("approval_required"):
         result.pop("ok_hint", None)
         result["nothing_recorded"] = True
@@ -371,7 +380,9 @@ def end_call(ctx: CallContext, summary_hint: str = "") -> dict[str, Any]:
     """
     ctx.ended = True
     ctx.end_summary = summary_hint
-    out = {"ok": True, "message": "Call will end after your goodbye."}
+    out = {"ok": True, "message": "Call will end after your goodbye.",
+           "closing_note": "Say one short goodbye sentence in the language the caller is speaking now (their last words), then stop. "
+                                "Do not add new topics, offers or promises; nothing more can be recorded after the caller's goodbye."}
     if ctx.agent == "anchor" and ctx.require_evidence and not ctx.agreement_recorded:
         out["close_instruction"] = ("No agreement was recorded on this call. Close plainly with only this (in the caller's language): "
                                     "'Let me check with my manager and call you back today.' Do not recap any terms, do not promise anything else.")
